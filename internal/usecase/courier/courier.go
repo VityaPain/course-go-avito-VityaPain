@@ -1,32 +1,23 @@
-package usecase
+package courier
 
 import (
 	"context"
 	"errors"
-	"regexp"
 
 	"service-courier/internal/model"
 	"service-courier/internal/repository"
 )
 
 type CourierUseCase struct {
-	repository CourierRepository
+	repository courierRepository
 }
 
-func NewCourierUseCase(repository CourierRepository) *CourierUseCase {
+func NewCourierUseCase(repository courierRepository) *CourierUseCase {
 	return &CourierUseCase{repository: repository}
 }
 
-func validatePhone(phone string) error {
-	re := regexp.MustCompile(`^\+7\d{10}$`)
-	if !re.MatchString(phone) {
-		return ErrInvalidPhone
-	}
-	return nil
-}
-
 // GetCourier возвращает данные курьера по id
-func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Сourier, error) {
+func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Courier, error) {
 	courierDB, err := u.repository.GetOneById(ctx, id)
 
 	if err != nil {
@@ -36,7 +27,7 @@ func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Сourie
 		return nil, err
 	}
 
-	courier := &model.Сourier{
+	courier := &model.Courier{
 		ID: courierDB.ID,
 		Name: courierDB.Name,
 		Phone: courierDB.Phone,
@@ -47,16 +38,16 @@ func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Сourie
 }
 
 // GetСouriers возвращает всех курьеров
-func (u *CourierUseCase) GetСouriers(ctx context.Context) ([]model.Сourier, error) {
+func (u *CourierUseCase) GetCouriers(ctx context.Context) ([]model.Courier, error) {
 	couriersDB, err := u.repository.GetAll(ctx)
 	if err != nil {
 		return nil, err
 	}
 
 
-	var couriers []model.Сourier
+	var couriers []model.Courier
 	for _, courierDB := range couriersDB {
-		courier := model.Сourier{
+		courier := model.Courier{
 			ID: courierDB.ID,
 			Name: courierDB.Name,
 			Phone: courierDB.Phone,
@@ -66,7 +57,7 @@ func (u *CourierUseCase) GetСouriers(ctx context.Context) ([]model.Сourier, er
 	}
 
 	if couriers == nil {
-		couriers = []model.Сourier{}
+		couriers = []model.Courier{}
 	}
 
 	return couriers, nil
@@ -74,14 +65,6 @@ func (u *CourierUseCase) GetСouriers(ctx context.Context) ([]model.Сourier, er
 
 // CreateCourier создает нового курьера
 func (u *CourierUseCase) CreateCourier(ctx context.Context, req *model.CourierCreateRequest) (int, error) {
-	if req.Name == "" || req.Phone == "" || req.Status == "" {
-		return 0, ErrMissingRequiredFields
-	}
-
-	if err := validatePhone(req.Phone); err != nil {
-		return 0, ErrInvalidPhone
-	}
-
 	profileDB := &model.CourierDB{
 		Name: req.Name,
 		Phone: req.Phone,
@@ -101,17 +84,14 @@ func (u *CourierUseCase) CreateCourier(ctx context.Context, req *model.CourierCr
 
 // UpdateCourier обновляет данные курьера
 func (u *CourierUseCase) UpdateCourier(ctx context.Context, req *model.CourierUpdateRequest) error {
-	if req.ID == 0 {
-		return ErrInvalidID
+	courier := &model.CourierDB{
+		ID: req.ID,
+		Name: req.Name,
+		Phone: req.Phone,
+		Status: req.Status,
 	}
 
-	if req.Phone != nil {
-		if err := validatePhone(*req.Phone); err != nil {
-			return ErrInvalidPhone
-		}
-	}
-
-	err := u.repository.Update(ctx, req)
+	err := u.repository.Update(ctx, courier)
 
 	if err != nil {
 		switch {

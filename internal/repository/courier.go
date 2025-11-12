@@ -107,57 +107,13 @@ func (r *CourierRepository) Create(ctx context.Context, courier *model.CourierDB
 }
 
 // Update обновляет данные курьера
-// func (r *CourierRepository) Update(ctx context.Context, courier *model.CourierDB) error {
-// 	result, err := r.pool.Exec(ctx, `
-// 		UPDATE couriers
-// 		SET name = $1, phone = $2, status = $3, updated_at = NOW()
-// 		WHERE id = $4
-// 	`, courier.Name, courier.Phone, courier.Status, courier.ID)
+func (r *CourierRepository) Update(ctx context.Context, courier *model.CourierDB) error {
+	result, err := r.pool.Exec(ctx, `
+		UPDATE couriers
+		SET name = $1, phone = $2, status = $3, updated_at = NOW()
+		WHERE id = $4
+	`, courier.Name, courier.Phone, courier.Status, courier.ID)
 
-// 	if err != nil {
-// 		if strings.Contains(err.Error(), "duplicate key value") {
-// 			return ErrPhoneExists
-// 		}
-// 		return fmt.Errorf("database error: %w", err)
-// 	}
-
-// 	if result.RowsAffected() == 0 {
-// 		return ErrCourierNotFound
-// 	}
-
-// 	return nil
-// }
-func (r *CourierRepository) Update(ctx context.Context, req *model.CourierUpdateRequest) error {
-	query := "UPDATE couriers SET "
-	args := []interface{}{}
-	argPos := 1
-
-	if req.Name != nil {
-		query += fmt.Sprintf("name = $%d, ", argPos)
-		args = append(args, *req.Name)
-		argPos++
-	}
-	if req.Phone != nil {
-		query += fmt.Sprintf("phone = $%d, ", argPos)
-		args = append(args, *req.Phone)
-		argPos++
-	}
-	if req.Status != nil {
-		query += fmt.Sprintf("status = $%d, ", argPos)
-		args = append(args, *req.Status)
-		argPos++
-	}
-
-	if len(args) == 0 {
-		// ничего не передано — нечего обновлять
-		return nil
-	}
-
-	query += "updated_at = NOW() "
-	query += fmt.Sprintf("WHERE id = $%d", argPos)
-	args = append(args, req.ID)
-
-	result, err := r.pool.Exec(ctx, query, args...)
 	if err != nil {
 		if strings.Contains(err.Error(), "duplicate key value") {
 			return ErrPhoneExists

@@ -6,10 +6,10 @@ import (
 )
 
 
-type CourierRepository interface {
-	GetOneById(ctx context.Context, id int) (*model.CourierDB, error)
-	GetAll(ctx context.Context) ([]model.CourierDB, error)
-	Create(ctx context.Context, courier *model.CourierDB) (int, error)
-	Update(ctx context.Context, courier *model.CourierDB) error
-	Delete(ctx context.Context, id int) error
+type CourierUseCase interface {
+	GetCourier(ctx context.Context, id int) (*model.Courier, error)
+	GetCouriers(ctx context.Context) ([]model.Courier, error)
+	CreateCourier(ctx context.Context, courier *model.CourierCreateRequest) (int, error)
+	UpdateCourier(ctx context.Context, courier *model.CourierUpdateRequest) error
+	DeleteCourier(ctx context.Context, id int) error
 }

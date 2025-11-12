@@ -1,6 +1,6 @@
 -- +goose Up
 -- +goose StatementBegin
-CREATE TABLE couriers (
+CREATE TABLE IF NOT EXISTS couriers (
     id          BIGSERIAL PRIMARY KEY,
     name        TEXT NOT NULL,
     phone       TEXT NOT NULL UNIQUE,
@@ -12,5 +12,5 @@ CREATE TABLE couriers (
 
 -- +goose Down
 -- +goose StatementBegin
-DROP TABLE couriers;
+DROP TABLE IF EXISTS couriers;
 -- +goose StatementEnd
