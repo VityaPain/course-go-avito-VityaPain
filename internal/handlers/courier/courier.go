@@ -1,10 +1,10 @@
-package handlers
+package courier
 
 import (
 	"encoding/json"
 	"net/http"
 	"regexp"
-	"service-courier/internal/model"
+	model "service-courier/internal/model/courier"
 	"service-courier/internal/usecase/courier"
 	"strconv"
 
@@ -73,8 +73,8 @@ func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error": "Invalid JSON"}`, http.StatusBadRequest)
 		return
 	}
-
-	if req.Name == "" || req.Phone == "" || req.Status == "" {
+	
+	if req.Name == "" || req.Phone == "" {
 		http.Error(w, `{"error": "Missing required fields"}`, http.StatusBadRequest)
 		return
 	}
@@ -82,6 +82,14 @@ func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) {
 	if err := validatePhone(req.Phone); err != nil {
 		http.Error(w, `{"error": "Invalid phone"}`, http.StatusBadRequest)
 		return
+	}
+
+	if req.Status == "" {
+		req.Status = "available"
+	}
+
+	if req.TransportType == "" {
+		req.TransportType = "on_foot"
 	}
 
 	id, err := c.useCase.CreateCourier(r.Context(), &req)

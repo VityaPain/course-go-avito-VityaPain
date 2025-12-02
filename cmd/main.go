@@ -9,8 +9,12 @@ import (
 	"os"
 	"os/signal"
 	"service-courier/internal/handlers"
-	"service-courier/internal/repository"
+	courierHandlers "service-courier/internal/handlers/courier"
+	deliveryHandlers "service-courier/internal/handlers/delivery"
+	courierRepository "service-courier/internal/repository/courier"
+	deliveryRepository "service-courier/internal/repository/delivery"
 	"service-courier/internal/usecase/courier"
+	"service-courier/internal/usecase/delivery"
 	"service-courier/pkg/config"
 	"service-courier/pkg/db"
 	"syscall"
@@ -23,8 +27,27 @@ import (
 
 var infoLog = log.New(os.Stdout, "", log.LstdFlags)
 
+func getIntervalFromEnv() time.Duration {
+    intervalStr := os.Getenv("COURIER_RELEASE_INTERVAL")
+    if intervalStr == "" {
+        log.Println("COURIER_RELEASE_INTERVAL not set, using default 10s")
+        return 10 * time.Second
+    }
+
+    interval, err := time.ParseDuration(intervalStr)
+    if err != nil {
+        log.Printf("invalid COURIER_RELEASE_INTERVAL '%s', using default 10s", intervalStr)
+        return 10 * time.Second
+    }
+
+    return interval
+}
+
 
 func main() {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
 	cfg := config.LoadConfig()
 
 	dbPool, err := db.NewDBPool(cfg)
@@ -32,13 +55,20 @@ func main() {
 		log.Fatal(err)
 	}
 
-	courierRepository := repository.NewCourierRepository(dbPool)
+	courierRepository := courierRepository.NewCourierRepository(dbPool)
 	courierUseCase := courier.NewCourierUseCase(courierRepository)
-	courier := handlers.NewCourierController(courierUseCase)
+	courier := courierHandlers.NewCourierController(courierUseCase)
+
+	courierUseCase.StartAutoReleaseExpired(ctx, getIntervalFromEnv())
+
+	deliveryRepository := deliveryRepository.NewDeliveryRepository(dbPool)
+	deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository)
+	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
+
 
 	srv := &http.Server{
 		Addr:    ":" + resolvePort(cfg),
-		Handler: initRouter(courier),
+		Handler: initRouter(courier, delivery),
 	}
 
 	go gracefulShutdown(srv, dbPool)
@@ -59,7 +89,7 @@ func resolvePort(cfg *config.Config) string {
 	return cfg.Port
 }
 
-func initRouter(courier *handlers.CourierController) *chi.Mux {
+func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController) *chi.Mux {
 	r := chi.NewRouter()
 	r.Use(middleware.Logger)
 
@@ -73,6 +103,11 @@ func initRouter(courier *handlers.CourierController) *chi.Mux {
 		r.Post("/", courier.Create)
 		r.Put("/", courier.Update)
 		r.Delete("/{id}", courier.Delete)
+	})
+
+	r.Route("/delivery", func(r chi.Router) {
+		r.Post("/assign", delivery.AssignCourier)
+		r.Post("/unassign", delivery.UnassignCourier)
 	})
 
 	return r

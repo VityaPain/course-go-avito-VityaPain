@@ -1,0 +1,1575 @@
+
+<!DOCTYPE html>
+<html>
+	<head>
+		<meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+		<title>cmd: Go Coverage Report</title>
+		<style>
+			body {
+				background: black;
+				color: rgb(80, 80, 80);
+			}
+			body, pre, #legend span {
+				font-family: Menlo, monospace;
+				font-weight: bold;
+			}
+			#topbar {
+				background: black;
+				position: fixed;
+				top: 0; left: 0; right: 0;
+				height: 42px;
+				border-bottom: 1px solid rgb(80, 80, 80);
+			}
+			#content {
+				margin-top: 50px;
+			}
+			#nav, #legend {
+				float: left;
+				margin-left: 10px;
+			}
+			#legend {
+				margin-top: 12px;
+			}
+			#nav {
+				margin-top: 10px;
+			}
+			#legend span {
+				margin: 0 5px;
+			}
+			.cov0 { color: rgb(192, 0, 0) }
+.cov1 { color: rgb(128, 128, 128) }
+.cov2 { color: rgb(116, 140, 131) }
+.cov3 { color: rgb(104, 152, 134) }
+.cov4 { color: rgb(92, 164, 137) }
+.cov5 { color: rgb(80, 176, 140) }
+.cov6 { color: rgb(68, 188, 143) }
+.cov7 { color: rgb(56, 200, 146) }
+.cov8 { color: rgb(44, 212, 149) }
+.cov9 { color: rgb(32, 224, 152) }
+.cov10 { color: rgb(20, 236, 155) }
+
+		</style>
+	</head>
+	<body>
+		<div id="topbar">
+			<div id="nav">
+				<select id="files">
+				
+				<option value="file0">service-courier/cmd/main.go (0.0%)</option>
+				
+				<option value="file1">service-courier/internal/handlers/courier/courier.go (94.3%)</option>
+				
+				<option value="file2">service-courier/internal/handlers/courier/mocks/uc_mock.go (0.0%)</option>
+				
+				<option value="file3">service-courier/internal/handlers/delivery/delivery.go (94.4%)</option>
+				
+				<option value="file4">service-courier/internal/handlers/delivery/mocks/uc_mock.go (0.0%)</option>
+				
+				<option value="file5">service-courier/internal/handlers/healthcheck.go (0.0%)</option>
+				
+				<option value="file6">service-courier/internal/handlers/ping.go (0.0%)</option>
+				
+				<option value="file7">service-courier/internal/repository/courier/courier.go (83.3%)</option>
+				
+				<option value="file8">service-courier/internal/repository/delivery/delivery.go (88.2%)</option>
+				
+				<option value="file9">service-courier/internal/usecase/courier/courier.go (70.8%)</option>
+				
+				<option value="file10">service-courier/internal/usecase/courier/mocks/repo_mock.go (0.0%)</option>
+				
+				<option value="file11">service-courier/internal/usecase/delivery/delivery.go (0.0%)</option>
+				
+				<option value="file12">service-courier/internal/usecase/delivery/delivery_strategy.go (100.0%)</option>
+				
+				<option value="file13">service-courier/pkg/config/config.go (0.0%)</option>
+				
+				<option value="file14">service-courier/pkg/db/db.go (0.0%)</option>
+				
+				</select>
+			</div>
+			<div id="legend">
+				<span>not tracked</span>
+			
+				<span class="cov0">not covered</span>
+				<span class="cov8">covered</span>
+			
+			</div>
+		</div>
+		<div id="content">
+		
+		<pre class="file" id="file0" style="display: none">package main
+
+import (
+        "context"
+        "errors"
+        "flag"
+        "log"
+        "net/http"
+        "os"
+        "os/signal"
+        "service-courier/internal/handlers"
+        courierHandlers "service-courier/internal/handlers/courier"
+        deliveryHandlers "service-courier/internal/handlers/delivery"
+        courierRepository "service-courier/internal/repository/courier"
+        deliveryRepository "service-courier/internal/repository/delivery"
+        "service-courier/internal/usecase/courier"
+        "service-courier/internal/usecase/delivery"
+        "service-courier/pkg/config"
+        "service-courier/pkg/db"
+        "syscall"
+        "time"
+
+        "github.com/go-chi/chi/v5"
+        "github.com/go-chi/chi/v5/middleware"
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+var infoLog = log.New(os.Stdout, "", log.LstdFlags)
+
+func getIntervalFromEnv() time.Duration <span class="cov0" title="0">{
+    intervalStr := os.Getenv("COURIER_RELEASE_INTERVAL")
+    if intervalStr == "" </span><span class="cov0" title="0">{
+        log.Println("COURIER_RELEASE_INTERVAL not set, using default 10s")
+        return 10 * time.Second
+    }</span>
+
+    <span class="cov0" title="0">interval, err := time.ParseDuration(intervalStr)
+    if err != nil </span><span class="cov0" title="0">{
+        log.Printf("invalid COURIER_RELEASE_INTERVAL '%s', using default 10s", intervalStr)
+        return 10 * time.Second
+    }</span>
+
+    <span class="cov0" title="0">return interval</span>
+}
+
+
+func main() <span class="cov0" title="0">{
+        ctx, cancel := context.WithCancel(context.Background())
+        defer cancel()
+
+        cfg := config.LoadConfig()
+
+        dbPool, err := db.NewDBPool(cfg)
+        if err != nil </span><span class="cov0" title="0">{
+                log.Fatal(err)
+        }</span>
+
+        <span class="cov0" title="0">courierRepository := courierRepository.NewCourierRepository(dbPool)
+        courierUseCase := courier.NewCourierUseCase(courierRepository)
+        courier := courierHandlers.NewCourierController(courierUseCase)
+
+        courierUseCase.StartAutoReleaseExpired(ctx, getIntervalFromEnv())
+
+        deliveryRepository := deliveryRepository.NewDeliveryRepository(dbPool)
+        deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository)
+        delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
+
+
+        srv := &amp;http.Server{
+                Addr:    ":" + resolvePort(cfg),
+                Handler: initRouter(courier, delivery),
+        }
+
+        go gracefulShutdown(srv, dbPool)
+
+    infoLog.Printf("Server started on %s\n", srv.Addr)
+        if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) </span><span class="cov0" title="0">{
+                log.Fatalf("Server start error: %v\n", err)
+        }</span>
+}
+
+func resolvePort(cfg *config.Config) string <span class="cov0" title="0">{
+        var portFlag = flag.String("port", "", "укажите порт")
+        flag.Parse()
+
+        if portFlag != nil &amp;&amp; *portFlag != "" </span><span class="cov0" title="0">{
+                return *portFlag
+        }</span>
+        <span class="cov0" title="0">return cfg.Port</span>
+}
+
+func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController) *chi.Mux <span class="cov0" title="0">{
+        r := chi.NewRouter()
+        r.Use(middleware.Logger)
+
+        r.Get("/ping", handlers.Ping)
+        r.Head("/healthcheck", handlers.HealthCheck)
+
+        r.Get("/couriers", courier.GetMany)
+
+        r.Route("/courier", func(r chi.Router) </span><span class="cov0" title="0">{
+                r.Get("/{id}", courier.Get)
+                r.Post("/", courier.Create)
+                r.Put("/", courier.Update)
+                r.Delete("/{id}", courier.Delete)
+        }</span>)
+
+        <span class="cov0" title="0">r.Route("/delivery", func(r chi.Router) </span><span class="cov0" title="0">{
+                r.Post("/assign", delivery.AssignCourier)
+                r.Post("/unassign", delivery.UnassignCourier)
+        }</span>)
+
+        <span class="cov0" title="0">return r</span>
+}
+
+func gracefulShutdown(srv *http.Server, dbPool *pgxpool.Pool) <span class="cov0" title="0">{
+        ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+        defer stop()
+
+        &lt;-ctx.Done()
+        log.Println("Server is shutting down...")
+
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+
+        if err := srv.Shutdown(ctx); err != nil </span><span class="cov0" title="0">{
+                log.Fatalf("Server shutdown failed: %v\n", err)
+        }</span>
+
+        <span class="cov0" title="0">log.Println("Closing database connection pool...")
+        dbPool.Close()
+
+        log.Println("Shutting down service")</span>
+}
+</pre>
+		
+		<pre class="file" id="file1" style="display: none">package courier
+
+import (
+        "encoding/json"
+        "net/http"
+        "regexp"
+        model "service-courier/internal/model/courier"
+        "service-courier/internal/usecase/courier"
+        "strconv"
+
+        "github.com/go-chi/chi/v5"
+)
+
+type CourierController struct {
+        useCase CourierUseCase
+}
+
+func NewCourierController(useCase CourierUseCase) *CourierController <span class="cov8" title="1">{
+        return &amp;CourierController{useCase: useCase}
+}</span>
+
+func validatePhone(phone string) error <span class="cov8" title="1">{
+        re := regexp.MustCompile(`^\+7\d{10}$`)
+        if !re.MatchString(phone) </span><span class="cov8" title="1">{
+                return courier.ErrInvalidPhone
+        }</span>
+        <span class="cov8" title="1">return nil</span>
+}
+
+// Get обработчик получения конкретного курьера
+func (c *CourierController) Get(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        idStr := chi.URLParam(r, "id")
+        id, err := strconv.Atoi(idStr)
+        if err != nil </span><span class="cov0" title="0">{
+                http.Error(w, `{"error": "Invalid profile ID"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">var courierModel *model.Courier
+        courierModel, err = c.useCase.GetCourier(r.Context(), id)
+
+        if err != nil </span><span class="cov8" title="1">{
+                switch err </span>{
+                        case courier.ErrCourierNotFound:<span class="cov8" title="1">
+                                http.Error(w, `{"error": "Courier not found"}`, http.StatusNotFound)</span>
+                        default:<span class="cov8" title="1">
+                                http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)</span>
+                        }
+                <span class="cov8" title="1">return</span>
+        }
+
+        <span class="cov8" title="1">w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(http.StatusOK)
+        json.NewEncoder(w).Encode(courierModel)</span>
+}
+
+// GetMany обработчик получения всех курьеров
+func (c *CourierController) GetMany(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        couriers, err := c.useCase.GetCouriers(r.Context())
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)
+                return
+        }</span>
+
+        <span class="cov8" title="1">w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(http.StatusOK)
+        json.NewEncoder(w).Encode(couriers)</span>
+}
+
+func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        var req model.CourierCreateRequest
+        if err := json.NewDecoder(r.Body).Decode(&amp;req); err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid JSON"}`, http.StatusBadRequest)
+                return
+        }</span>
+        
+        <span class="cov8" title="1">if req.Name == "" || req.Phone == "" </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Missing required fields"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if err := validatePhone(req.Phone); err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid phone"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if req.Status == "" </span><span class="cov8" title="1">{
+                req.Status = "available"
+        }</span>
+
+        <span class="cov8" title="1">if req.TransportType == "" </span><span class="cov8" title="1">{
+                req.TransportType = "on_foot"
+        }</span>
+
+        <span class="cov8" title="1">id, err := c.useCase.CreateCourier(r.Context(), &amp;req)
+
+        if err != nil </span><span class="cov8" title="1">{
+                switch err </span>{
+                        case courier.ErrPhoneExists:<span class="cov8" title="1">
+                                http.Error(w, `{"error": "Courier with this phone already exists"}`, http.StatusConflict)</span>
+                        default:<span class="cov0" title="0">
+                                http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)</span>
+                        }
+                <span class="cov8" title="1">return</span>
+        }
+
+        <span class="cov8" title="1">response := map[string]interface{}{
+                "id":      id,
+                "message": "Courier created successfully",
+        }
+
+        w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(http.StatusCreated)
+        json.NewEncoder(w).Encode(response)</span>
+}
+
+// Update обработчик обновления данных курьера
+func (c *CourierController) Update(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        var req model.CourierUpdateRequest
+        if err := json.NewDecoder(r.Body).Decode(&amp;req); err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid JSON"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if req.ID == 0 </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid id"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if err := validatePhone(req.Phone); err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid phone"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">err := c.useCase.UpdateCourier(r.Context(), &amp;req)
+
+
+        if err != nil </span><span class="cov8" title="1">{
+                switch err </span>{
+                        case courier.ErrCourierNotFound:<span class="cov8" title="1">
+                                http.Error(w, `{"error": "Courier not found"}`, http.StatusNotFound)</span>
+                        case courier.ErrPhoneExists:<span class="cov8" title="1">
+                                http.Error(w, `{"error": "Courier with this phone already exists"}`, http.StatusConflict)</span>
+                        default:<span class="cov0" title="0">
+                                http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)</span>
+                }
+                <span class="cov8" title="1">return</span>
+        }
+
+        <span class="cov8" title="1">response := map[string]string{
+                "message": "Courier updated successfully",
+        }
+
+        w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(http.StatusOK)
+        json.NewEncoder(w).Encode(response)</span>
+}
+
+// Delete обработчик удаления курьера
+func (c *CourierController) Delete(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        idStr := chi.URLParam(r, "id")
+        id, err := strconv.Atoi(idStr)
+        if err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid Profile ID"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">err = c.useCase.DeleteCourier(r.Context(), id)
+
+        if err != nil </span><span class="cov8" title="1">{
+                switch err </span>{
+                case courier.ErrCourierNotFound:<span class="cov8" title="1">
+                        http.Error(w, `{"error": "Courier not found"}`, http.StatusNotFound)</span>
+                default:<span class="cov0" title="0">
+                        http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)</span>
+                }
+                <span class="cov8" title="1">return</span>
+        }
+
+        <span class="cov8" title="1">response := map[string]string{
+                "message": "Profile deleted successfully",
+        }
+
+        w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(http.StatusOK)
+        json.NewEncoder(w).Encode(response)</span>
+}</pre>
+		
+		<pre class="file" id="file2" style="display: none">// Code generated by MockGen. DO NOT EDIT.
+// Source: contract.go
+
+// Package mocks is a generated GoMock package.
+package mocks
+
+import (
+        context "context"
+        reflect "reflect"
+        model "service-courier/internal/model/courier"
+
+        gomock "github.com/golang/mock/gomock"
+)
+
+// MockCourierUseCase is a mock of CourierUseCase interface.
+type MockCourierUseCase struct {
+        ctrl     *gomock.Controller
+        recorder *MockCourierUseCaseMockRecorder
+}
+
+// MockCourierUseCaseMockRecorder is the mock recorder for MockCourierUseCase.
+type MockCourierUseCaseMockRecorder struct {
+        mock *MockCourierUseCase
+}
+
+// NewMockCourierUseCase creates a new mock instance.
+func NewMockCourierUseCase(ctrl *gomock.Controller) *MockCourierUseCase <span class="cov0" title="0">{
+        mock := &amp;MockCourierUseCase{ctrl: ctrl}
+        mock.recorder = &amp;MockCourierUseCaseMockRecorder{mock}
+        return mock
+}</span>
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockCourierUseCase) EXPECT() *MockCourierUseCaseMockRecorder <span class="cov0" title="0">{
+        return m.recorder
+}</span>
+
+// CreateCourier mocks base method.
+func (m *MockCourierUseCase) CreateCourier(ctx context.Context, courier *model.CourierCreateRequest) (int, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "CreateCourier", ctx, courier)
+        ret0, _ := ret[0].(int)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// CreateCourier indicates an expected call of CreateCourier.
+func (mr *MockCourierUseCaseMockRecorder) CreateCourier(ctx, courier interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CreateCourier", reflect.TypeOf((*MockCourierUseCase)(nil).CreateCourier), ctx, courier)
+}</span>
+
+// DeleteCourier mocks base method.
+func (m *MockCourierUseCase) DeleteCourier(ctx context.Context, id int) error <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "DeleteCourier", ctx, id)
+        ret0, _ := ret[0].(error)
+        return ret0
+}</span>
+
+// DeleteCourier indicates an expected call of DeleteCourier.
+func (mr *MockCourierUseCaseMockRecorder) DeleteCourier(ctx, id interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "DeleteCourier", reflect.TypeOf((*MockCourierUseCase)(nil).DeleteCourier), ctx, id)
+}</span>
+
+// GetCourier mocks base method.
+func (m *MockCourierUseCase) GetCourier(ctx context.Context, id int) (*model.Courier, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "GetCourier", ctx, id)
+        ret0, _ := ret[0].(*model.Courier)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// GetCourier indicates an expected call of GetCourier.
+func (mr *MockCourierUseCaseMockRecorder) GetCourier(ctx, id interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCourier", reflect.TypeOf((*MockCourierUseCase)(nil).GetCourier), ctx, id)
+}</span>
+
+// GetCouriers mocks base method.
+func (m *MockCourierUseCase) GetCouriers(ctx context.Context) ([]model.Courier, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "GetCouriers", ctx)
+        ret0, _ := ret[0].([]model.Courier)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// GetCouriers indicates an expected call of GetCouriers.
+func (mr *MockCourierUseCaseMockRecorder) GetCouriers(ctx interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetCouriers", reflect.TypeOf((*MockCourierUseCase)(nil).GetCouriers), ctx)
+}</span>
+
+// UpdateCourier mocks base method.
+func (m *MockCourierUseCase) UpdateCourier(ctx context.Context, courier *model.CourierUpdateRequest) error <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "UpdateCourier", ctx, courier)
+        ret0, _ := ret[0].(error)
+        return ret0
+}</span>
+
+// UpdateCourier indicates an expected call of UpdateCourier.
+func (mr *MockCourierUseCaseMockRecorder) UpdateCourier(ctx, courier interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateCourier", reflect.TypeOf((*MockCourierUseCase)(nil).UpdateCourier), ctx, courier)
+}</span>
+</pre>
+		
+		<pre class="file" id="file3" style="display: none">package delivery
+
+import (
+        "encoding/json"
+        "net/http"
+        model "service-courier/internal/model/delivery"
+        ucDelivery "service-courier/internal/usecase/delivery"
+)
+
+type DeliveryController struct {
+        useCase DeliveryUseCase
+}
+
+func NewDeliveryController(useCase DeliveryUseCase) *DeliveryController <span class="cov8" title="1">{
+        return &amp;DeliveryController{useCase: useCase}
+}</span>
+
+func (c *DeliveryController) AssignCourier(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        var req model.DeliveryRequest
+        if err := json.NewDecoder(r.Body).Decode(&amp;req); err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid JSON"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if req.OrderId == "" </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Missing required fields"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">res, err := c.useCase.AssignCourier(r.Context(), &amp;req)
+
+        if err != nil </span><span class="cov8" title="1">{
+                switch err </span>{
+                case ucDelivery.ErrOrderExists:<span class="cov8" title="1">
+                        http.Error(w, `{"error": "Order already exists"}`, http.StatusBadRequest)</span>
+                case ucDelivery.ErrFreeCourierNotFound:<span class="cov8" title="1">
+                        http.Error(w, `{"error": "Free courier not found"}`, http.StatusConflict)</span>
+                default:<span class="cov0" title="0">
+                        http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)</span>
+                }
+                <span class="cov8" title="1">return</span>
+        }
+
+        <span class="cov8" title="1">response := map[string]interface{}{
+                "courier_id": res.CourierId,
+                "order_id": res.OrderId,
+                "transport_type": res.TransportType,
+                "delivery_deadline": res.DeliveryDeadline,
+        } 
+
+        w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(http.StatusCreated)
+        json.NewEncoder(w).Encode(response)</span>
+}
+
+func (c *DeliveryController) UnassignCourier(w http.ResponseWriter, r *http.Request) <span class="cov8" title="1">{
+        var req model.DeliveryRequest
+        if err := json.NewDecoder(r.Body).Decode(&amp;req); err != nil </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Invalid JSON"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">if req.OrderId == "" </span><span class="cov8" title="1">{
+                http.Error(w, `{"error": "Missing required fields"}`, http.StatusBadRequest)
+                return
+        }</span>
+
+        <span class="cov8" title="1">res, err := c.useCase.UnassignCourier(r.Context(), &amp;req)
+
+        if err != nil </span><span class="cov8" title="1">{
+                switch err </span>{
+                case ucDelivery.ErrDeliveryNotFound:<span class="cov8" title="1">
+                        http.Error(w, `{"error": "Delivery not found"}`, http.StatusNotFound)</span>
+                default:<span class="cov0" title="0">
+                        http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)</span>
+                }
+                <span class="cov8" title="1">return</span>
+        }
+
+        <span class="cov8" title="1">response := map[string]interface{}{
+                "courier_id": res.CourierId,
+                "order_id": res.OrderId,
+                "status": "unassigned",
+        } 
+
+        w.Header().Set("Content-Type", "application/json")
+        w.WriteHeader(http.StatusCreated)
+        json.NewEncoder(w).Encode(response)</span>
+}
+</pre>
+		
+		<pre class="file" id="file4" style="display: none">// Code generated by MockGen. DO NOT EDIT.
+// Source: contract.go
+
+// Package mocks is a generated GoMock package.
+package mocks
+
+import (
+        context "context"
+        reflect "reflect"
+        delivery "service-courier/internal/model/delivery"
+
+        gomock "github.com/golang/mock/gomock"
+)
+
+// MockDeliveryUseCase is a mock of DeliveryUseCase interface.
+type MockDeliveryUseCase struct {
+        ctrl     *gomock.Controller
+        recorder *MockDeliveryUseCaseMockRecorder
+}
+
+// MockDeliveryUseCaseMockRecorder is the mock recorder for MockDeliveryUseCase.
+type MockDeliveryUseCaseMockRecorder struct {
+        mock *MockDeliveryUseCase
+}
+
+// NewMockDeliveryUseCase creates a new mock instance.
+func NewMockDeliveryUseCase(ctrl *gomock.Controller) *MockDeliveryUseCase <span class="cov0" title="0">{
+        mock := &amp;MockDeliveryUseCase{ctrl: ctrl}
+        mock.recorder = &amp;MockDeliveryUseCaseMockRecorder{mock}
+        return mock
+}</span>
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockDeliveryUseCase) EXPECT() *MockDeliveryUseCaseMockRecorder <span class="cov0" title="0">{
+        return m.recorder
+}</span>
+
+// AssignCourier mocks base method.
+func (m *MockDeliveryUseCase) AssignCourier(ctx context.Context, r *delivery.DeliveryRequest) (*delivery.Delivery, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "AssignCourier", ctx, r)
+        ret0, _ := ret[0].(*delivery.Delivery)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// AssignCourier indicates an expected call of AssignCourier.
+func (mr *MockDeliveryUseCaseMockRecorder) AssignCourier(ctx, r interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignCourier", reflect.TypeOf((*MockDeliveryUseCase)(nil).AssignCourier), ctx, r)
+}</span>
+
+// UnassignCourier mocks base method.
+func (m *MockDeliveryUseCase) UnassignCourier(ctx context.Context, r *delivery.DeliveryRequest) (*delivery.UnassignCourierResponce, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "UnassignCourier", ctx, r)
+        ret0, _ := ret[0].(*delivery.UnassignCourierResponce)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// UnassignCourier indicates an expected call of UnassignCourier.
+func (mr *MockDeliveryUseCaseMockRecorder) UnassignCourier(ctx, r interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UnassignCourier", reflect.TypeOf((*MockDeliveryUseCase)(nil).UnassignCourier), ctx, r)
+}</span>
+</pre>
+		
+		<pre class="file" id="file5" style="display: none">package handlers
+
+import "net/http"
+
+func HealthCheck(w http.ResponseWriter, _ *http.Request) <span class="cov0" title="0">{
+        w.WriteHeader(http.StatusNoContent)
+}</pre>
+		
+		<pre class="file" id="file6" style="display: none">package handlers
+
+import (
+        "encoding/json"
+        "net/http"
+)
+
+func Ping(w http.ResponseWriter, _ *http.Request) <span class="cov0" title="0">{
+        w.Header().Set("Content-Type", "application/json")
+        json.NewEncoder(w).Encode(map[string]string{"message": "pong"})
+}</pre>
+		
+		<pre class="file" id="file7" style="display: none">package courier
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        model "service-courier/internal/model/courier"
+        "strings"
+
+        "github.com/jackc/pgx/v5"
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+
+type CourierRepository struct {
+        pool *pgxpool.Pool
+}
+
+func NewCourierRepository(pool *pgxpool.Pool) *CourierRepository <span class="cov8" title="1">{
+        return &amp;CourierRepository{pool: pool}
+}</span>
+
+// GetOneById возвращает одного курьера по его ID
+func (r *CourierRepository) GetOneById(ctx context.Context, id int) (*model.CourierDB, error) <span class="cov8" title="1">{
+        var courier model.CourierDB
+        err := r.pool.QueryRow(ctx, `
+                SELECT id, name, phone, status, transport_type
+                FROM couriers
+                WHERE id = $1
+        `, id).Scan(
+                &amp;courier.ID,
+                &amp;courier.Name,
+                &amp;courier.Phone,
+                &amp;courier.Status,
+                &amp;courier.TransportType,
+        )
+
+        if err != nil </span><span class="cov8" title="1">{
+                if errors.Is(err, pgx.ErrNoRows) </span><span class="cov8" title="1">{
+                        return nil, ErrCourierNotFound;
+                }</span>
+
+                <span class="cov0" title="0">return nil, fmt.Errorf("database error: %w", err)</span>
+        }
+
+        <span class="cov8" title="1">return &amp;courier, nil</span>
+}
+
+// GetAll возвращает всех курьеров
+func (r *CourierRepository) GetAll(ctx context.Context) ([]model.CourierDB, error) <span class="cov8" title="1">{
+        rows, err := r.pool.Query(ctx, `
+                SELECT id, name, phone, status, transport_type
+                FROM couriers
+                ORDER BY id
+        `)
+
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("database error: %w", err)
+        }</span>
+        <span class="cov8" title="1">defer rows.Close()
+
+        var couriers []model.CourierDB
+        for rows.Next() </span><span class="cov8" title="1">{
+                var courier model.CourierDB
+                err := rows.Scan(
+                        &amp;courier.ID,
+                        &amp;courier.Name,
+                        &amp;courier.Phone,
+                        &amp;courier.Status,
+                        &amp;courier.TransportType,
+                )
+
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil, fmt.Errorf("error reading data: %w", err)
+                }</span>
+
+                <span class="cov8" title="1">couriers = append(couriers, courier)</span>
+        }
+
+        <span class="cov8" title="1">if err = rows.Err(); err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("database error: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">if couriers == nil </span><span class="cov0" title="0">{
+                couriers = []model.CourierDB{}
+        }</span>
+
+        <span class="cov8" title="1">return couriers, nil</span>
+}
+
+// Create создает нового курьера
+func (r *CourierRepository) Create(ctx context.Context, courier *model.CourierDB) (int, error) <span class="cov8" title="1">{
+        var id int
+        err := r.pool.QueryRow(ctx, `
+                INSERT INTO couriers (name, phone, status, transport_type)
+                VALUES ($1, $2, $3, $4)
+                RETURNING id
+        `, courier.Name, courier.Phone, courier.Status, courier.TransportType).Scan(&amp;id)
+
+        if err != nil </span><span class="cov8" title="1">{
+                if strings.Contains(err.Error(), "duplicate key value") </span><span class="cov8" title="1">{
+                        return 0, ErrPhoneExists
+                }</span>
+
+                <span class="cov0" title="0">return 0, fmt.Errorf("database error: %w", err)</span>
+        }
+
+        <span class="cov8" title="1">return id, nil</span>
+}
+
+// Update обновляет данные курьера
+func (r *CourierRepository) Update(ctx context.Context, courier *model.CourierDB) error <span class="cov8" title="1">{
+        result, err := r.pool.Exec(ctx, `
+                UPDATE couriers
+                SET name = $1, phone = $2, status = $3, updated_at = NOW(), transport_type = $4
+                WHERE id = $5
+        `, courier.Name, courier.Phone, courier.Status, courier.TransportType, courier.ID)
+
+        if err != nil </span><span class="cov8" title="1">{
+                if strings.Contains(err.Error(), "duplicate key value") </span><span class="cov8" title="1">{
+                        return ErrPhoneExists
+                }</span>
+                <span class="cov0" title="0">return fmt.Errorf("database error: %w", err)</span>
+        }
+
+        <span class="cov8" title="1">if result.RowsAffected() == 0 </span><span class="cov8" title="1">{
+                return ErrCourierNotFound
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// Delete удаляет данные курьера
+func (r *CourierRepository) Delete(ctx context.Context, id int) error <span class="cov8" title="1">{
+        result, err := r.pool.Exec(ctx, `
+                DELETE FROM couriers 
+                WHERE id = $1
+        `, id)
+
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("database error: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">if result.RowsAffected() == 0 </span><span class="cov8" title="1">{
+                return ErrCourierNotFound
+        }</span>
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// ReleaseExpired ставит курьера доступным, если дедлайн его заказа завершен
+func (r *CourierRepository) ReleaseExpired(ctx context.Context) error <span class="cov8" title="1">{
+    _, err := r.pool.Exec(ctx, `
+                UPDATE couriers c
+                SET status = 'available'
+                FROM (
+                        SELECT DISTINCT ON (courier_id)
+                                courier_id,
+                                deadline
+                        FROM delivery
+                        ORDER BY courier_id, assigned_at DESC
+                ) d
+                WHERE c.id = d.courier_id
+                AND d.deadline &lt; (NOW() AT TIME ZONE 'Europe/Moscow')
+                AND c.status = 'busy';
+    `)
+
+    return err
+}</span>
+
+// GetFree получает курьера, у которого меньше всего доставленных заказов
+func (r *CourierRepository) GetFree(ctx context.Context) (*model.CourierDB, error) <span class="cov8" title="1">{
+        var courier model.CourierDB
+        err := r.pool.QueryRow(ctx, `
+                SELECT c.id, c.name, c.phone, c.status, c.transport_type
+                FROM couriers c
+                LEFT JOIN delivery d
+                        ON d.courier_id = c.id
+                        AND d.deadline &lt; (NOW() AT TIME ZONE 'Europe/Moscow')
+                WHERE c.status = 'available'
+                GROUP BY c.id
+                ORDER BY COUNT(d.id) ASC, c.id ASC
+                LIMIT 1;
+        `).Scan(
+                &amp;courier.ID,
+                &amp;courier.Name,
+                &amp;courier.Phone,
+                &amp;courier.Status,
+                &amp;courier.TransportType,
+        )
+
+        if err != nil </span><span class="cov8" title="1">{
+                if errors.Is(err, pgx.ErrNoRows) </span><span class="cov8" title="1">{
+                        return nil, ErrFreeCourierNotFound;
+                }</span>
+                <span class="cov0" title="0">return nil, fmt.Errorf("database error: %w", err)</span>
+        }
+
+        <span class="cov8" title="1">return &amp;courier, nil</span>
+}</pre>
+		
+		<pre class="file" id="file8" style="display: none">package delivery
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "service-courier/internal/model/delivery"
+
+        "github.com/jackc/pgx/v5"
+        "github.com/jackc/pgx/v5/pgconn"
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+
+type DeliveryRepository struct {
+        pool *pgxpool.Pool
+}
+
+func NewDeliveryRepository(pool *pgxpool.Pool) *DeliveryRepository <span class="cov8" title="1">{
+        return &amp;DeliveryRepository{pool: pool}
+}</span>
+
+func (r *DeliveryRepository) Assign(ctx context.Context, d *delivery.DeliveryDB) (*delivery.DeliveryDB, error) <span class="cov8" title="1">{
+        var delivery delivery.DeliveryDB
+        err := r.pool.QueryRow(ctx, `
+                INSERT INTO delivery (courier_id, order_id, assigned_at, deadline)
+                VALUES ($1, $2, $3, $4)
+                RETURNING id, courier_id, order_id, assigned_at, deadline
+        `, d.CourierId, d.OrderId, d.AssignedAt, d.DeliveryDeadline).Scan(&amp;delivery.ID, &amp;delivery.CourierId, &amp;delivery.OrderId, &amp;delivery.AssignedAt, &amp;delivery.DeliveryDeadline)
+
+        if err != nil </span><span class="cov8" title="1">{
+                var pgErr *pgconn.PgError
+                if errors.As(err, &amp;pgErr) </span><span class="cov8" title="1">{
+                        if pgErr.Code == "23505" </span><span class="cov8" title="1">{
+                                return nil, ErrOrderExists
+                        }</span>
+                }
+                <span class="cov0" title="0">return nil, fmt.Errorf("database error: %w", err)</span>
+        }
+
+        <span class="cov8" title="1">return &amp;delivery, nil</span>
+}
+
+func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*delivery.UnassignCourierResponce, error) <span class="cov8" title="1">{
+        var responce delivery.UnassignCourierResponce
+        err := r.pool.QueryRow(ctx, `
+                DELETE FROM delivery
+                WHERE order_id = $1
+                RETURNING order_id, courier_id
+        `, orderId).Scan(&amp;responce.OrderId, &amp;responce.CourierId)
+
+        
+        if err != nil </span><span class="cov8" title="1">{
+                if errors.Is(err, pgx.ErrNoRows) </span><span class="cov8" title="1">{
+                        return nil, ErrDeliveryNotFound
+                }</span>
+                <span class="cov0" title="0">return nil, fmt.Errorf("database error: %w", err)</span>
+        }
+
+        <span class="cov8" title="1">return &amp;responce, nil</span>
+
+}
+
+</pre>
+		
+		<pre class="file" id="file9" style="display: none">package courier
+
+import (
+        "context"
+        "errors"
+        "log"
+        "time"
+
+        model "service-courier/internal/model/courier"
+        "service-courier/internal/repository/courier"
+)
+
+type CourierUseCase struct {
+        repository CourierRepository
+}
+
+func NewCourierUseCase(repository CourierRepository) *CourierUseCase <span class="cov8" title="1">{
+        return &amp;CourierUseCase{repository: repository}
+}</span>
+
+// GetCourier возвращает данные курьера по id
+func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Courier, error) <span class="cov8" title="1">{
+        courierDB, err := u.repository.GetOneById(ctx, id)
+
+        if err != nil </span><span class="cov8" title="1">{
+                if errors.Is(err, courier.ErrCourierNotFound) </span><span class="cov8" title="1">{
+                        return nil, ErrCourierNotFound
+                }</span>
+                <span class="cov0" title="0">return nil, err</span>
+        }
+
+        <span class="cov8" title="1">courier := &amp;model.Courier{
+                ID: courierDB.ID,
+                Name: courierDB.Name,
+                Phone: courierDB.Phone,
+                Status: courierDB.Status,
+                TransportType: courierDB.TransportType,
+        }
+
+        return courier, nil</span>
+}
+
+// GetСouriers возвращает всех курьеров
+func (u *CourierUseCase) GetCouriers(ctx context.Context) ([]model.Courier, error) <span class="cov8" title="1">{
+        couriersDB, err := u.repository.GetAll(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+
+        <span class="cov8" title="1">var couriers []model.Courier
+        for _, courierDB := range couriersDB </span><span class="cov8" title="1">{
+                courier := model.Courier{
+                        ID: courierDB.ID,
+                        Name: courierDB.Name,
+                        Phone: courierDB.Phone,
+                        Status: courierDB.Status,
+                        TransportType: courierDB.TransportType,
+                }
+                couriers = append(couriers, courier)
+        }</span>
+
+        <span class="cov8" title="1">if couriers == nil </span><span class="cov8" title="1">{
+                couriers = []model.Courier{}
+        }</span>
+
+        <span class="cov8" title="1">return couriers, nil</span>
+}
+
+// CreateCourier создает нового курьера
+func (u *CourierUseCase) CreateCourier(ctx context.Context, req *model.CourierCreateRequest) (int, error) <span class="cov8" title="1">{
+        profileDB := &amp;model.CourierDB{
+                Name: req.Name,
+                Phone: req.Phone,
+                Status: req.Status,
+                TransportType: req.TransportType,
+        }
+        id, err := u.repository.Create(ctx, profileDB)
+
+        if err != nil </span><span class="cov8" title="1">{
+                if errors.Is(err, courier.ErrPhoneExists) </span><span class="cov8" title="1">{
+                        return 0, ErrPhoneExists
+                }</span>
+                <span class="cov0" title="0">return 0, err</span>
+        }
+
+        <span class="cov8" title="1">return id, nil</span>
+}
+
+// UpdateCourier обновляет данные курьера
+func (u *CourierUseCase) UpdateCourier(ctx context.Context, req *model.CourierUpdateRequest) error <span class="cov8" title="1">{
+        c := &amp;model.CourierDB{
+                ID: req.ID,
+                Name: req.Name,
+                Phone: req.Phone,
+                Status: req.Status,
+                TransportType: req.TransportType,
+        }
+
+        err := u.repository.Update(ctx, c)
+
+        if err != nil </span><span class="cov8" title="1">{
+                switch </span>{
+                        case errors.Is(err, courier.ErrCourierNotFound):<span class="cov8" title="1">
+                                return ErrCourierNotFound</span>
+                        case errors.Is(err, courier.ErrPhoneExists):<span class="cov8" title="1">
+                                return ErrPhoneExists</span>
+                        default:<span class="cov0" title="0">
+                                return err</span>
+                }
+        }
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// DeleteCourier удаляет курьера
+func (u *CourierUseCase) DeleteCourier(ctx context.Context, id int) error <span class="cov8" title="1">{
+        err := u.repository.Delete(ctx, id)
+
+        if err != nil </span><span class="cov8" title="1">{
+                if errors.Is(err, courier.ErrCourierNotFound) </span><span class="cov8" title="1">{
+                        return ErrCourierNotFound
+                }</span>
+                <span class="cov0" title="0">return err</span>
+        }
+
+        <span class="cov8" title="1">return nil</span>
+}
+
+// StartAutoReleaseExpired запускает фоновую задачу для освобождения курьеров
+func (u *CourierUseCase) StartAutoReleaseExpired(ctx context.Context, interval time.Duration) <span class="cov0" title="0">{
+        ticker := time.NewTicker(interval)
+
+    go func() </span><span class="cov0" title="0">{
+        defer ticker.Stop()
+
+        for </span><span class="cov0" title="0">{
+            select </span>{
+            case &lt;-ticker.C:<span class="cov0" title="0">
+                if err := u.repository.ReleaseExpired(ctx); err != nil </span><span class="cov0" title="0">{
+                    log.Printf("failed to release expired couriers: %v", err)
+                }</span>
+            case &lt;-ctx.Done():<span class="cov0" title="0">
+                log.Println("auto-release stopped")
+                return</span>
+            }
+        }
+    }()
+}</pre>
+		
+		<pre class="file" id="file10" style="display: none">// Code generated by MockGen. DO NOT EDIT.
+// Source: contract.go
+
+// Package mocks is a generated GoMock package.
+package mocks
+
+import (
+        context "context"
+        reflect "reflect"
+        courier "service-courier/internal/model/courier"
+
+        gomock "github.com/golang/mock/gomock"
+)
+
+// MockCourierRepository is a mock of CourierRepository interface.
+type MockCourierRepository struct {
+        ctrl     *gomock.Controller
+        recorder *MockCourierRepositoryMockRecorder
+}
+
+// MockCourierRepositoryMockRecorder is the mock recorder for MockCourierRepository.
+type MockCourierRepositoryMockRecorder struct {
+        mock *MockCourierRepository
+}
+
+// NewMockCourierRepository creates a new mock instance.
+func NewMockCourierRepository(ctrl *gomock.Controller) *MockCourierRepository <span class="cov0" title="0">{
+        mock := &amp;MockCourierRepository{ctrl: ctrl}
+        mock.recorder = &amp;MockCourierRepositoryMockRecorder{mock}
+        return mock
+}</span>
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockCourierRepository) EXPECT() *MockCourierRepositoryMockRecorder <span class="cov0" title="0">{
+        return m.recorder
+}</span>
+
+// Create mocks base method.
+func (m *MockCourierRepository) Create(ctx context.Context, courier *courier.CourierDB) (int, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "Create", ctx, courier)
+        ret0, _ := ret[0].(int)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// Create indicates an expected call of Create.
+func (mr *MockCourierRepositoryMockRecorder) Create(ctx, courier interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Create", reflect.TypeOf((*MockCourierRepository)(nil).Create), ctx, courier)
+}</span>
+
+// Delete mocks base method.
+func (m *MockCourierRepository) Delete(ctx context.Context, id int) error <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "Delete", ctx, id)
+        ret0, _ := ret[0].(error)
+        return ret0
+}</span>
+
+// Delete indicates an expected call of Delete.
+func (mr *MockCourierRepositoryMockRecorder) Delete(ctx, id interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Delete", reflect.TypeOf((*MockCourierRepository)(nil).Delete), ctx, id)
+}</span>
+
+// GetAll mocks base method.
+func (m *MockCourierRepository) GetAll(ctx context.Context) ([]courier.CourierDB, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "GetAll", ctx)
+        ret0, _ := ret[0].([]courier.CourierDB)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// GetAll indicates an expected call of GetAll.
+func (mr *MockCourierRepositoryMockRecorder) GetAll(ctx interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetAll", reflect.TypeOf((*MockCourierRepository)(nil).GetAll), ctx)
+}</span>
+
+// GetFree mocks base method.
+func (m *MockCourierRepository) GetFree(ctx context.Context) (*courier.CourierDB, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "GetFree", ctx)
+        ret0, _ := ret[0].(*courier.CourierDB)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// GetFree indicates an expected call of GetFree.
+func (mr *MockCourierRepositoryMockRecorder) GetFree(ctx interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetFree", reflect.TypeOf((*MockCourierRepository)(nil).GetFree), ctx)
+}</span>
+
+// GetOneById mocks base method.
+func (m *MockCourierRepository) GetOneById(ctx context.Context, id int) (*courier.CourierDB, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "GetOneById", ctx, id)
+        ret0, _ := ret[0].(*courier.CourierDB)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// GetOneById indicates an expected call of GetOneById.
+func (mr *MockCourierRepositoryMockRecorder) GetOneById(ctx, id interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOneById", reflect.TypeOf((*MockCourierRepository)(nil).GetOneById), ctx, id)
+}</span>
+
+// ReleaseExpired mocks base method.
+func (m *MockCourierRepository) ReleaseExpired(ctx context.Context) error <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "ReleaseExpired", ctx)
+        ret0, _ := ret[0].(error)
+        return ret0
+}</span>
+
+// ReleaseExpired indicates an expected call of ReleaseExpired.
+func (mr *MockCourierRepositoryMockRecorder) ReleaseExpired(ctx interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "ReleaseExpired", reflect.TypeOf((*MockCourierRepository)(nil).ReleaseExpired), ctx)
+}</span>
+
+// Update mocks base method.
+func (m *MockCourierRepository) Update(ctx context.Context, req *courier.CourierDB) error <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "Update", ctx, req)
+        ret0, _ := ret[0].(error)
+        return ret0
+}</span>
+
+// Update indicates an expected call of Update.
+func (mr *MockCourierRepositoryMockRecorder) Update(ctx, req interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Update", reflect.TypeOf((*MockCourierRepository)(nil).Update), ctx, req)
+}</span>
+</pre>
+		
+		<pre class="file" id="file11" style="display: none">package delivery
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        model "service-courier/internal/model/courier"
+        "service-courier/internal/model/delivery"
+        repoCourier "service-courier/internal/repository/courier"
+        repoDelivery "service-courier/internal/repository/delivery"
+        s "service-courier/internal/usecase/courier"
+        "time"
+)
+
+type TransportType string
+
+type DeliveryUseCase struct {
+        deliveryRepository deliveryRepository
+        courierRepository s.CourierRepository
+}
+
+func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository s.CourierRepository) *DeliveryUseCase <span class="cov0" title="0">{
+        return &amp;DeliveryUseCase{deliveryRepository: deliveryRepository, courierRepository: courierRepository}
+}</span>
+
+type DeliveryTimeFactory struct{}
+
+func (f DeliveryTimeFactory) createFactory(t string) (deliveryTimeStrategy, error) <span class="cov0" title="0">{
+        switch t </span>{
+        case "on_foot":<span class="cov0" title="0">
+                return OnFootStrategy{}, nil</span>
+        case "scooter":<span class="cov0" title="0">
+                return ScooterStrategy{}, nil</span>
+        case "car":<span class="cov0" title="0">
+                return CarStrategy{}, nil</span>
+        default:<span class="cov0" title="0">
+                return nil, fmt.Errorf("unknown transport type: %s", t)</span>
+        }
+}
+
+func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.Delivery, error) <span class="cov0" title="0">{
+        courier, err := u.courierRepository.GetFree(ctx)
+
+        if err != nil </span><span class="cov0" title="0">{
+                if errors.Is(err, repoCourier.ErrFreeCourierNotFound) </span><span class="cov0" title="0">{
+                        return nil, ErrFreeCourierNotFound
+                }</span>
+                <span class="cov0" title="0">return nil, err</span>        
+        }
+
+        <span class="cov0" title="0">factory := DeliveryTimeFactory{}
+        strategy, err := factory.createFactory(courier.TransportType)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+        
+        <span class="cov0" title="0">deliveryDB := &amp;delivery.DeliveryDB{
+                OrderId:          req.OrderId,
+                CourierId:        courier.ID,
+                AssignedAt:       time.Now(),
+                DeliveryDeadline: strategy.Deadline(),
+        }
+
+        res, err := u.deliveryRepository.Assign(ctx, deliveryDB)
+
+        if err != nil </span><span class="cov0" title="0">{
+                if errors.Is(err, repoDelivery.ErrOrderExists) </span><span class="cov0" title="0">{
+                        return nil, ErrOrderExists
+                }</span>
+                <span class="cov0" title="0">return nil, err</span>
+        }
+
+
+        <span class="cov0" title="0">c := &amp;model.CourierDB{
+                ID: courier.ID,
+                Name: courier.Name,
+                Phone: courier.Phone,
+                Status: "busy",
+                TransportType: courier.TransportType,
+        }
+
+        err = u.courierRepository.Update(ctx, c)
+
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">d := &amp;delivery.Delivery{
+                ID:               res.ID,
+                OrderId:          res.OrderId,
+                CourierId:        res.CourierId,
+                DeliveryDeadline: res.DeliveryDeadline,
+                TransportType:    c.TransportType,
+        }
+
+        return d, nil</span>
+}
+
+func (u *DeliveryUseCase) UnassignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.UnassignCourierResponce, error) <span class="cov0" title="0">{
+        res, err := u.deliveryRepository.Unassign(ctx, req.OrderId)
+
+        if err != nil </span><span class="cov0" title="0">{
+                if errors.Is(err, repoDelivery.ErrDeliveryNotFound) </span><span class="cov0" title="0">{
+                        return nil, ErrDeliveryNotFound
+                }</span>
+                <span class="cov0" title="0">return nil, err</span>
+        }
+
+        <span class="cov0" title="0">courier, err := u.courierRepository.GetOneById(ctx, res.CourierId)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">c := &amp;model.CourierDB{
+                ID: courier.ID,
+                Name: courier.Name,
+                Phone: courier.Phone,
+                Status: "available",
+                TransportType: courier.TransportType,
+        }
+
+        err = u.courierRepository.Update(ctx, c)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">return res, nil</span>
+}</pre>
+		
+		<pre class="file" id="file12" style="display: none">package delivery
+
+import "time"
+
+type OnFootStrategy struct{}
+type ScooterStrategy struct{}
+type CarStrategy struct{}
+
+func (s OnFootStrategy) Deadline() time.Time <span class="cov8" title="1">{
+        return time.Now().Add(30 * time.Minute)
+}</span>
+
+func (s ScooterStrategy) Deadline() time.Time <span class="cov8" title="1">{
+        return time.Now().Add(15 * time.Minute)
+}</span>
+
+func (s CarStrategy) Deadline() time.Time <span class="cov8" title="1">{
+        return time.Now().Add(5 * time.Minute)
+}</pre>
+		
+		<pre class="file" id="file13" style="display: none">package config
+
+import (
+        "fmt"
+        "log"
+        "os"
+
+        "github.com/joho/godotenv"
+)
+
+type Config struct {
+        Port         string
+        DBHost       string
+        DBPort       string
+        DBUser       string
+        DBPassword   string
+        DBName       string
+        MaxDBConns   int32
+        MinDBConns   int32
+        MaxConnLife  int
+        MaxIdleTime  int
+}
+
+func LoadConfig() *Config <span class="cov0" title="0">{
+        err := godotenv.Load()
+        if err != nil </span><span class="cov0" title="0">{
+                log.Printf("No .env file found or error loading it: %s", err.Error())
+        }</span>
+
+        <span class="cov0" title="0">port := os.Getenv("PORT")
+        if port == "" </span><span class="cov0" title="0">{
+                port = "8080"
+        }</span>
+
+        <span class="cov0" title="0">dbPort := os.Getenv("POSTGRES_PORT")
+        if dbPort == "" </span><span class="cov0" title="0">{
+                dbPort = "5432"
+        }</span>
+
+        <span class="cov0" title="0">return &amp;Config{
+                Port:        port,
+                DBHost:      os.Getenv("POSTGRES_HOST"),
+                DBPort:      dbPort,
+                DBUser:      os.Getenv("POSTGRES_USER"),
+                DBPassword:  os.Getenv("POSTGRES_PASSWORD"),
+                DBName:      os.Getenv("POSTGRES_DB"),
+                MaxDBConns:  10,
+                MinDBConns:  2,
+                MaxConnLife: 3600,
+                MaxIdleTime: 1800,
+        }</span>
+}
+
+func (c *Config) Validate() error <span class="cov0" title="0">{
+        if c.DBUser == "" </span><span class="cov0" title="0">{
+                return fmt.Errorf("POSTGRES_USER environment variable is required")
+        }</span>
+        <span class="cov0" title="0">if c.DBName == "" </span><span class="cov0" title="0">{
+                return fmt.Errorf("POSTGRES_DB environment variable is required")
+        }</span>
+        <span class="cov0" title="0">if c.DBPassword == "" </span><span class="cov0" title="0">{
+                return fmt.Errorf("POSTGRES_PASSWORD environment variable is required")
+        }</span>
+        <span class="cov0" title="0">return nil</span>
+}
+</pre>
+		
+		<pre class="file" id="file14" style="display: none">package db
+
+import (
+        "context"
+        "fmt"
+        "log"
+        "service-courier/pkg/config"
+        "strconv"
+        "time"
+
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+const DEFAULT_DB_PORT = 5432
+const MAX_ATTEMPS = 5
+
+func NewDBPool(cfg *config.Config) (*pgxpool.Pool, error) <span class="cov0" title="0">{
+        poolConfig, err := pgxpool.ParseConfig("")
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("failed to create pgx config: %w", err)
+        }</span>
+
+        <span class="cov0" title="0">poolConfig.ConnConfig.Host = cfg.DBHost
+        poolConfig.ConnConfig.Port = uint16(DEFAULT_DB_PORT)
+        if cfg.DBPort != "" </span><span class="cov0" title="0">{
+                if p, err := strconv.Atoi(cfg.DBPort); err == nil </span><span class="cov0" title="0">{
+                        poolConfig.ConnConfig.Port = uint16(p)
+                }</span>
+        }
+        <span class="cov0" title="0">poolConfig.ConnConfig.User = cfg.DBUser
+        poolConfig.ConnConfig.Password = cfg.DBPassword
+        poolConfig.ConnConfig.Database = cfg.DBName
+
+        poolConfig.MaxConns = cfg.MaxDBConns
+        poolConfig.MinConns = cfg.MinDBConns
+        poolConfig.MaxConnLifetime = time.Duration(cfg.MaxConnLife) * time.Second
+        poolConfig.MaxConnIdleTime = time.Duration(cfg.MaxIdleTime) * time.Second
+
+        ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+        defer cancel()
+
+        dbPool, err := pgxpool.NewWithConfig(ctx, poolConfig)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("unable to create connection pool: %w", err)
+        }</span>
+
+        // Проверка соединения с повторными попытками
+        <span class="cov0" title="0">for i := 1; i &lt;= MAX_ATTEMPS; i++ </span><span class="cov0" title="0">{
+                if err = dbPool.Ping(ctx); err == nil </span><span class="cov0" title="0">{
+                        log.Println("Database connection established")
+                        return dbPool, nil
+                }</span>
+                <span class="cov0" title="0">log.Printf("Database not ready (attempt %d/5): %v", i, err)
+                time.Sleep(time.Second)</span>
+        }
+
+        <span class="cov0" title="0">return nil, fmt.Errorf("unable to connect to database after %d attempts: %w", MAX_ATTEMPS, err)</span>
+}
+</pre>
+		
+		</div>
+	</body>
+	<script>
+	(function() {
+		var files = document.getElementById('files');
+		var visible;
+		files.addEventListener('change', onChange, false);
+		function select(part) {
+			if (visible)
+				visible.style.display = 'none';
+			visible = document.getElementById(part);
+			if (!visible)
+				return;
+			files.value = part;
+			visible.style.display = 'block';
+			location.hash = part;
+		}
+		function onChange() {
+			select(files.value);
+			window.scrollTo(0, 0);
+		}
+		if (location.hash != "") {
+			select(location.hash.substr(1));
+		}
+		if (!visible) {
+			select("file0");
+		}
+	})();
+	</script>
+</html>
