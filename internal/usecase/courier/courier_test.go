@@ -3,6 +3,7 @@ package courier_test
 import (
 	"context"
 	model "service-courier/internal/model/courier"
+	constants "service-courier/internal/model/delivery"
 	"service-courier/internal/repository/courier"
 	"service-courier/internal/usecase/courier/mocks"
 	"testing"
@@ -17,217 +18,353 @@ var (
 	courier1 = &model.CourierDB{
 		Name:          "Илья Коробкин",
 		Phone:         "+79052227733",
-		Status:        "busy",
-		TransportType: "car",
+		Status:        model.BusyStatus,
+		TransportType: constants.TransportCar,
 	}
 	courier2 = &model.CourierDB{
 		Name:          "Витя Заблоцкий",
 		Phone:         "+79052957838",
-		Status:        "available",
-		TransportType: "on_foot",
+		Status:        model.AvailableStatus,
+		TransportType: constants.TransportOnFoot,
 	}
 	couriers = []model.CourierDB{*courier1, *courier2}
 )
 
-func TestGetCourier_Success(t *testing.T) {
-	ctx := context.Background();
-
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().GetOneById(gomock.Any(), 1).Return(courier1, nil)
-
-	expectedCourier := &model.Courier{
-		ID: courier1.ID,
-		Name: courier1.Name,
-		Phone: courier1.Phone,
-		Status: courier1.Status,
-		TransportType: courier1.TransportType,
-	}
-
-	c, err := s.GetCourier(ctx, 1)
-	
-	assert.NoError(t, err)
-	assert.Equal(t, expectedCourier, c)
-}
-
-func TestGetCourier_ErrCourierNotFound(t *testing.T) {
+func TestGetCourier(t *testing.T) {
 	ctx := context.Background()
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().GetOneById(ctx, 1).Return(nil, courier.ErrCourierNotFound)
+	type mockBehavior func(r *mocks.MockCourierRepository)
 
-	c, err := s.GetCourier(ctx, 1)
-
-	assert.Nil(t, c)
-	assert.ErrorIs(t, err, uc.ErrCourierNotFound)
-}
-
-func TestGetCouriers_Success(t *testing.T) {
-	ctx := context.Background();
-
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().GetAll(gomock.Any()).Return(couriers, nil)
-
-	var expectedCouriers []model.Courier
-	for _, courierDB := range couriers {
-		courier := model.Courier{
-			ID: courierDB.ID,
-			Name: courierDB.Name,
-			Phone: courierDB.Phone,
-			Status: courierDB.Status,
-			TransportType: courierDB.TransportType,
-		}
-		expectedCouriers = append(expectedCouriers, courier)
+	tests := []struct {
+		name          string
+		inputID       int
+		mockBehavior  mockBehavior
+		expected      *model.Courier
+		expectedError error
+	}{
+		{
+			name:    "Success",
+			inputID: 1,
+			mockBehavior: func(r *mocks.MockCourierRepository) {
+				r.EXPECT().
+					GetOneById(gomock.Any(), 1).
+					Return(courier1, nil)
+			},
+			expected: &model.Courier{
+				ID:            courier1.ID,
+				Name:          courier1.Name,
+				Phone:         courier1.Phone,
+				Status:        courier1.Status,
+				TransportType: courier1.TransportType,
+			},
+			expectedError: nil,
+		},
+		{
+			name:    "ErrCourierNotFound",
+			inputID: 1,
+			mockBehavior: func(r *mocks.MockCourierRepository) {
+				r.EXPECT().
+					GetOneById(ctx, 1).
+					Return(nil, courier.ErrCourierNotFound)
+			},
+			expected:      nil,
+			expectedError: uc.ErrCourierNotFound,
+		},
 	}
 
-	c, err := s.GetCouriers(ctx)
-		
-	assert.NoError(t, err)
-	assert.Equal(t, expectedCouriers, c)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			mockRepo := mocks.NewMockCourierRepository(ctrl)
+			s := uc.NewCourierUseCase(mockRepo)
+
+			tt.mockBehavior(mockRepo)
+
+			c, err := s.GetCourier(ctx, tt.inputID)
+
+			if tt.expectedError != nil {
+				assert.Nil(t, c)
+				assert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.expected, c)
+			}
+		})
+	}
 }
 
-func TestGetCouriers_Empty(t *testing.T) {
-	ctx := context.Background();
+func TestGetCouriers(t *testing.T) {
+	ctx := context.Background()
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().GetAll(gomock.Any()).Return(nil, nil)
+	type mockBehavior func(r *mocks.MockCourierRepository)
 
-	c, err := s.GetCouriers(ctx)
-		
-	assert.NoError(t, err)
-	assert.Equal(t, []model.Courier{}, c)
+	tests := []struct {
+		name          string
+		mockBehavior  mockBehavior
+		expected      []model.Courier
+		expectedError error
+	}{
+		{
+			name: "Success",
+			mockBehavior: func(r *mocks.MockCourierRepository) {
+				r.EXPECT().
+					GetAll(gomock.Any()).
+					Return(couriers, nil)
+			},
+			expected: func() []model.Courier {
+				var out []model.Courier
+				for _, courierDB := range couriers {
+					out = append(out, model.Courier{
+						ID:            courierDB.ID,
+						Name:          courierDB.Name,
+						Phone:         courierDB.Phone,
+						Status:        courierDB.Status,
+						TransportType: courierDB.TransportType,
+					})
+				}
+				return out
+			}(),
+			expectedError: nil,
+		},
+		{
+			name: "Empty",
+			mockBehavior: func(r *mocks.MockCourierRepository) {
+				r.EXPECT().
+					GetAll(gomock.Any()).
+					Return(nil, nil)
+			},
+			expected:      []model.Courier{},
+			expectedError: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
+
+			mockRepo := mocks.NewMockCourierRepository(ctrl)
+			s := uc.NewCourierUseCase(mockRepo)
+
+			tt.mockBehavior(mockRepo)
+
+			c, err := s.GetCouriers(ctx)
+
+			if tt.expectedError != nil {
+				assert.ErrorIs(t, err, tt.expectedError)
+				assert.Nil(t, c)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.expected, c)
+			}
+		})
+	}
 }
 
 func TestCreateCourier(t *testing.T) {
-	ctx := context.Background();
+	ctx := context.Background()
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().Create(ctx, courier1).Return(1, nil)
+	type mockBehavior func(r *mocks.MockCourierRepository, req *model.CourierCreateRequest)
 
-	courier := &model.CourierCreateRequest{
-		Name: courier1.Name,
-		Phone: courier1.Phone,
-		Status: courier1.Status,
-		TransportType: courier1.TransportType,
+	tests := []struct {
+		name          string
+		input         *model.CourierCreateRequest
+		mockBehavior  mockBehavior
+		expectedID    int
+		expectedError error
+	}{
+		{
+			name: "Success",
+			input: &model.CourierCreateRequest{
+				Name:          courier1.Name,
+				Phone:         courier1.Phone,
+				Status:        courier1.Status,
+				TransportType: courier1.TransportType,
+			},
+			mockBehavior: func(r *mocks.MockCourierRepository, req *model.CourierCreateRequest) {
+				// convert request to DB model (как в проде)
+				r.EXPECT().
+					Create(ctx, courier1).
+					Return(1, nil)
+			},
+			expectedID:    1,
+			expectedError: nil,
+		},
+		{
+			name: "ErrPhoneExists",
+			input: &model.CourierCreateRequest{
+				Name:          courier1.Name,
+				Phone:         courier1.Phone,
+				Status:        courier1.Status,
+				TransportType: courier1.TransportType,
+			},
+			mockBehavior: func(r *mocks.MockCourierRepository, req *model.CourierCreateRequest) {
+				r.EXPECT().
+					Create(ctx, gomock.Any()).
+					Return(0, courier.ErrPhoneExists)
+			},
+			expectedID:    0,
+			expectedError: uc.ErrPhoneExists,
+		},
 	}
-	id, err := s.CreateCourier(ctx, courier)
 
-	assert.NoError(t, err)
-	assert.Equal(t, 1, id)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-func TestCreateCourier_ErrPhoneExists(t *testing.T) {
-	ctx := context.Background();
+			mockRepo := mocks.NewMockCourierRepository(ctrl)
+			s := uc.NewCourierUseCase(mockRepo)
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().Create(ctx, gomock.Any()).Return(0, courier.ErrPhoneExists)
+			tt.mockBehavior(mockRepo, tt.input)
 
-	courier := &model.CourierCreateRequest{
-		Name: courier1.Name,
-		Phone: courier1.Phone,
-		Status: courier1.Status,
-		TransportType: courier1.TransportType,
+			id, err := s.CreateCourier(ctx, tt.input)
+
+			if tt.expectedError != nil {
+				assert.Equal(t, 0, id)
+				assert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tt.expectedID, id)
+			}
+		})
 	}
-	id, err := s.CreateCourier(ctx, courier)
-
-	assert.Equal(t, 0, id)
-	assert.ErrorIs(t, err, uc.ErrPhoneExists)
-
 }
 
-func TestUpdateCourier_Success(t *testing.T) {
-	ctx := context.Background();
+func TestUpdateCourier(t *testing.T) {
+	ctx := context.Background()
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().Update(gomock.Any(), courier1).Return(nil)
+	type mockBehavior func(r *mocks.MockCourierRepository, req *model.CourierUpdateRequest)
 
-	courier := &model.CourierUpdateRequest{
-		ID: courier1.ID,
-		Name: courier1.Name,
-		Phone: courier1.Phone,
-		Status: courier1.Status,
-		TransportType: courier1.TransportType,
+	tests := []struct {
+		name          string
+		input         *model.CourierUpdateRequest
+		mockBehavior  mockBehavior
+		expectedError error
+	}{
+		{
+			name: "Success",
+			input: &model.CourierUpdateRequest{
+				ID:            courier1.ID,
+				Name:          courier1.Name,
+				Phone:         courier1.Phone,
+				Status:        courier1.Status,
+				TransportType: courier1.TransportType,
+			},
+			mockBehavior: func(r *mocks.MockCourierRepository, req *model.CourierUpdateRequest) {
+				r.EXPECT().
+					Update(gomock.Any(), courier1).
+					Return(nil)
+			},
+			expectedError: nil,
+		},
+		{
+			name: "ErrCourierNotFound",
+			input: &model.CourierUpdateRequest{
+				ID:            courier1.ID,
+				Name:          courier1.Name,
+				Phone:         courier1.Phone,
+				Status:        courier1.Status,
+				TransportType: courier1.TransportType,
+			},
+			mockBehavior: func(r *mocks.MockCourierRepository, req *model.CourierUpdateRequest) {
+				r.EXPECT().
+					Update(gomock.Any(), courier1).
+					Return(courier.ErrCourierNotFound)
+			},
+			expectedError: uc.ErrCourierNotFound,
+		},
+		{
+			name: "ErrPhoneExists",
+			input: &model.CourierUpdateRequest{
+				ID:            courier1.ID,
+				Name:          courier1.Name,
+				Phone:         courier1.Phone,
+				Status:        courier1.Status,
+				TransportType: courier1.TransportType,
+			},
+			mockBehavior: func(r *mocks.MockCourierRepository, req *model.CourierUpdateRequest) {
+				r.EXPECT().
+					Update(gomock.Any(), courier1).
+					Return(courier.ErrPhoneExists)
+			},
+			expectedError: uc.ErrPhoneExists,
+		},
 	}
-	err := s.UpdateCourier(ctx, courier)
 
-	assert.NoError(t, err)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-func TestUpdateCourier_ErrCourierNotFound(t *testing.T) {
-	ctx := context.Background();
+			mockRepo := mocks.NewMockCourierRepository(ctrl)
+			s := uc.NewCourierUseCase(mockRepo)
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().Update(gomock.Any(), courier1).Return(courier.ErrCourierNotFound)
+			tt.mockBehavior(mockRepo, tt.input)
 
-	courier := &model.CourierUpdateRequest{
-		ID: courier1.ID,
-		Name: courier1.Name,
-		Phone: courier1.Phone,
-		Status: courier1.Status,
-		TransportType: courier1.TransportType,
+			err := s.UpdateCourier(ctx, tt.input)
+
+			if tt.expectedError != nil {
+				assert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
 	}
-	err := s.UpdateCourier(ctx, courier)
-
-	assert.ErrorIs(t, uc.ErrCourierNotFound, err)
 }
 
-func TestUpdateCourier_ErrPhoneExists(t *testing.T) {
-	ctx := context.Background();
+func TestDeleteCourier(t *testing.T) {
+	ctx := context.Background()
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().Update(gomock.Any(), courier1).Return(courier.ErrPhoneExists)
+	type mockBehavior func(r *mocks.MockCourierRepository, id int)
 
-	courier := &model.CourierUpdateRequest{
-		ID: courier1.ID,
-		Name: courier1.Name,
-		Phone: courier1.Phone,
-		Status: courier1.Status,
-		TransportType: courier1.TransportType,
+	tests := []struct {
+		name          string
+		inputID       int
+		mockBehavior  mockBehavior
+		expectedError error
+	}{
+		{
+			name:    "Success",
+			inputID: 1,
+			mockBehavior: func(r *mocks.MockCourierRepository, id int) {
+				r.EXPECT().
+					Delete(gomock.Any(), id).
+					Return(nil)
+			},
+			expectedError: nil,
+		},
+		{
+			name:    "ErrCourierNotFound",
+			inputID: 1,
+			mockBehavior: func(r *mocks.MockCourierRepository, id int) {
+				r.EXPECT().
+					Delete(gomock.Any(), id).
+					Return(courier.ErrCourierNotFound)
+			},
+			expectedError: uc.ErrCourierNotFound,
+		},
 	}
-	err := s.UpdateCourier(ctx, courier)
 
-	assert.ErrorIs(t, uc.ErrPhoneExists, err)
-}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ctrl := gomock.NewController(t)
+			defer ctrl.Finish()
 
-func TestDeleteCourier_Success(t *testing.T) {
-	ctx := context.Background();
+			mockRepo := mocks.NewMockCourierRepository(ctrl)
+			s := uc.NewCourierUseCase(mockRepo)
 
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().Delete(gomock.Any(), 1).Return(nil)
+			tt.mockBehavior(mockRepo, tt.inputID)
 
-	err := s.DeleteCourier(ctx, 1)
+			err := s.DeleteCourier(ctx, tt.inputID)
 
-	assert.ErrorIs(t, nil, err)
-}
-
-func TestDeleteCourier_ErrCourierNotFound(t *testing.T) {
-	ctx := context.Background();
-
-	ctrl := gomock.NewController(t)
-	mockRepo := mocks.NewMockCourierRepository(ctrl)
-	s := uc.NewCourierUseCase(mockRepo)
-	mockRepo.EXPECT().Delete(gomock.Any(), 1).Return(courier.ErrCourierNotFound)
-
-	err := s.DeleteCourier(ctx, 1)
-
-	assert.ErrorIs(t, uc.ErrCourierNotFound, err)
+			if tt.expectedError != nil {
+				assert.ErrorIs(t, err, tt.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
 }

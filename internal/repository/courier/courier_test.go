@@ -117,7 +117,7 @@ func (s *CourierRepositorySuite) TestCreate_Success() {
 	c := &model.CourierDB{
 		Name:          "Витя Заблоцкий",
 		Phone:         "+79052957838",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "on_foot",
 	}
 
@@ -137,7 +137,7 @@ func (s *CourierRepositorySuite) TestCreate_DuplicatePhone() {
 	c1 := &model.CourierDB{
 		Name:          "Витя Заблоцкий",
 		Phone:         "+79052957838",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "on_foot",
 	}
 	_, err := s.Repo.Create(s.ctx, c1)
@@ -146,7 +146,7 @@ func (s *CourierRepositorySuite) TestCreate_DuplicatePhone() {
 	c2 := &model.CourierDB{
 		Name:          "Илья Коробкин",
 		Phone:         "+79052957838",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "on_foot",
 	}
 
@@ -159,7 +159,7 @@ func (s *CourierRepositorySuite) TestGetOneById() {
 	c := &model.CourierDB{
 		Name:          "Витя Заблоцкий",
 		Phone:         "+79052957838",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "on_foot",
 	}
 
@@ -173,8 +173,8 @@ func (s *CourierRepositorySuite) TestGetOneById() {
 }
 
 func (s *CourierRepositorySuite) TestGetAll() {
-	c1 := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: "available", TransportType: "car"}
-	c2 := &model.CourierDB{Name: "Илья Коробкин", Phone: "+79112983939", Status: "available", TransportType: "on_foot"}
+	c1 := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: model.AvailableStatus, TransportType: "car"}
+	c2 := &model.CourierDB{Name: "Илья Коробкин", Phone: "+79112983939", Status: model.AvailableStatus, TransportType: "on_foot"}
 
 	_, _ = s.Repo.Create(s.ctx, c1)
 	_, _ = s.Repo.Create(s.ctx, c2)
@@ -188,7 +188,7 @@ func (s *CourierRepositorySuite) TestUpdate() {
 	c := &model.CourierDB{
 		Name:          "Витя Заблоцкий",
 		Phone:         "+79052957838",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "on_foot",
 	}
 	id, _ := s.Repo.Create(s.ctx, c)
@@ -196,7 +196,7 @@ func (s *CourierRepositorySuite) TestUpdate() {
 	c.ID = id
 	c.Name = "Витя Заблоцкий"
 	c.Phone = "+79052957838"
-	c.Status = "busy"
+	c.Status = model.BusyStatus
 	c.TransportType = "on_foot"
 
 	err := s.Repo.Update(s.ctx, c)
@@ -205,7 +205,7 @@ func (s *CourierRepositorySuite) TestUpdate() {
 	got, err := s.Repo.GetOneById(s.ctx, id)
 	s.Require().NoError(err)
 	s.Equal("Витя Заблоцкий", got.Name)
-	s.Equal("busy", got.Status)
+	s.Equal(model.BusyStatus, got.Status)
 }
 
 func (s *CourierRepositorySuite) TestUpdate_NotFound() {
@@ -213,7 +213,7 @@ func (s *CourierRepositorySuite) TestUpdate_NotFound() {
 		ID:            99999,
 		Name:          "Ghost",
 		Phone:         "+79052957838",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "car",
 	}
 
@@ -226,7 +226,7 @@ func (s *CourierRepositorySuite) TestUpdate_DuplicatePhone() {
 	c1 := &model.CourierDB{
 		Name:          "C1",
 		Phone:         "+79052957838",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "car",
 	}
 	s.Repo.Create(s.ctx, c1)
@@ -234,7 +234,7 @@ func (s *CourierRepositorySuite) TestUpdate_DuplicatePhone() {
 	c2 := &model.CourierDB{
 		Name:          "C2",
 		Phone:         "+79990001122",
-		Status:        "available",
+		Status:        model.AvailableStatus,
 		TransportType: "on_foot",
 	}
 	id2, _ := s.Repo.Create(s.ctx, c2)
@@ -248,7 +248,7 @@ func (s *CourierRepositorySuite) TestUpdate_DuplicatePhone() {
 }
 
 func (s *CourierRepositorySuite) TestDelete() {
-	c := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: "available", TransportType: "car"}
+	c := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: model.AvailableStatus, TransportType: "car"}
 	id, _ := s.Repo.Create(s.ctx, c)
 
 	err := s.Repo.Delete(s.ctx, id)
@@ -265,10 +265,10 @@ func (s *CourierRepositorySuite) TestDelete_NotFound() {
 }
 
 func (s *CourierRepositorySuite) TestGetFree() {
-	fewOrders := &model.CourierDB{Name: "Free", Phone: "+79052957838", Status: "available", TransportType: "car"}
+	fewOrders := &model.CourierDB{Name: "Free", Phone: "+79052957838", Status: model.AvailableStatus, TransportType: "car"}
 	idFewOrders, _ := s.Repo.Create(s.ctx, fewOrders)
 
-	manyOrders := &model.CourierDB{Name: "Busy", Phone: "+79112983939", Status: "available", TransportType: "on_foot"}
+	manyOrders := &model.CourierDB{Name: "Busy", Phone: "+79112983939", Status: model.AvailableStatus, TransportType: "on_foot"}
 	idManyOrders, _ := s.Repo.Create(s.ctx, manyOrders)
 
 	for i := 0; i < 3; i++ {
@@ -291,8 +291,8 @@ func (s *CourierRepositorySuite) TestGetFree_NoAvailableCouriers() {
 }
 
 func (s *CourierRepositorySuite) TestGetFree_OrderById() {
-	c1 := &model.CourierDB{Name: "C1", Status: "available", Phone: "1", TransportType: "car"}
-	c2 := &model.CourierDB{Name: "C2", Status: "available", Phone: "2", TransportType: "car"}
+	c1 := &model.CourierDB{Name: "C1", Status: model.AvailableStatus, Phone: "1", TransportType: "car"}
+	c2 := &model.CourierDB{Name: "C2", Status: model.AvailableStatus, Phone: "2", TransportType: "car"}
 
 	id1, _ := s.Repo.Create(s.ctx, c1)
 	id2, _ := s.Repo.Create(s.ctx, c2)
@@ -311,7 +311,7 @@ func (s *CourierRepositorySuite) TestGetFree_OrderById() {
 }
 
 func (s *CourierRepositorySuite) TestReleaseExpired() {
-	c := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: "busy", TransportType: "car"}
+	c := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: model.BusyStatus, TransportType: "car"}
 	id, _ := s.Repo.Create(s.ctx, c)
 
 	orderId := randomString(10)
@@ -326,14 +326,13 @@ func (s *CourierRepositorySuite) TestReleaseExpired() {
 	s.Require().NoError(err)
 
 	got, _ := s.Repo.GetOneById(s.ctx, id)
-	s.Equal("available", got.Status)
+	s.Equal(model.AvailableStatus, got.Status)
 }
 
 func (s *CourierRepositorySuite) TestGetFree_NotLateDeliveriesIgnored() {
-	c1 := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: "available", TransportType: "car"}
+	c1 := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: model.AvailableStatus, TransportType: "car"}
 	id1, _ := s.Repo.Create(s.ctx, c1)
 
-	// доставка в будущем — не учитывается
 	s.DB.Exec(s.ctx, `
 		INSERT INTO delivery (courier_id, deadline, assigned_at)
 		VALUES ($1, NOW() + INTERVAL '1 hour', NOW())

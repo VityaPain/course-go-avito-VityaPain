@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"regexp"
 	model "service-courier/internal/model/courier"
+	constantsDelivery "service-courier/internal/model/delivery"
 	"service-courier/internal/usecase/courier"
 	"strconv"
 
@@ -85,11 +86,11 @@ func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if req.Status == "" {
-		req.Status = "available"
+		req.Status = model.AvailableStatus
 	}
 
 	if req.TransportType == "" {
-		req.TransportType = "on_foot"
+		req.TransportType = constantsDelivery.TransportOnFoot
 	}
 
 	id, err := c.useCase.CreateCourier(r.Context(), &req)

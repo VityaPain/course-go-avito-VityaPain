@@ -1,7 +1,7 @@
-package delivery_test
+package deliverytimefactory_test
 
 import (
-	"service-courier/internal/usecase/delivery"
+	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
 	"testing"
 	"time"
 
@@ -9,7 +9,7 @@ import (
 )
 
 func TestOnFootStrategy_Deadline(t *testing.T) {
-	s := delivery.OnFootStrategy{}
+	s := deliverytimefactory.OnFootStrategy{}
 
 	now := time.Now()
 	dl := s.Deadline()
@@ -22,7 +22,7 @@ func TestOnFootStrategy_Deadline(t *testing.T) {
 }
 
 func TestScooterStrategy_Deadline(t *testing.T) {
-	s := delivery.ScooterStrategy{}
+	s := deliverytimefactory.ScooterStrategy{}
 
 	now := time.Now()
 	dl := s.Deadline()
@@ -33,7 +33,7 @@ func TestScooterStrategy_Deadline(t *testing.T) {
 }
 
 func TestCarStrategy_Deadline(t *testing.T) {
-	s := delivery.CarStrategy{}
+	s := deliverytimefactory.CarStrategy{}
 
 	now := time.Now()
 	dl := s.Deadline()

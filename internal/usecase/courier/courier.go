@@ -130,20 +130,17 @@ func (u *CourierUseCase) DeleteCourier(ctx context.Context, id int) error {
 // StartAutoReleaseExpired запускает фоновую задачу для освобождения курьеров
 func (u *CourierUseCase) StartAutoReleaseExpired(ctx context.Context, interval time.Duration) {
 	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
 
-    go func() {
-        defer ticker.Stop()
-
-        for {
-            select {
-            case <-ticker.C:
-                if err := u.repository.ReleaseExpired(ctx); err != nil {
-                    log.Printf("failed to release expired couriers: %v", err)
-                }
-            case <-ctx.Done():
-                log.Println("auto-release stopped")
-                return
-            }
-        }
-    }()
+	for {
+		select {
+		case <-ticker.C:
+			if err := u.repository.ReleaseExpired(ctx); err != nil {
+				log.Printf("failed to release expired couriers: %v", err)
+			}
+		case <-ctx.Done():
+			log.Println("auto-release stopped")
+			return
+		}
+	}
 }

@@ -59,7 +59,7 @@ func main() {
 	courierUseCase := courier.NewCourierUseCase(courierRepository)
 	courier := courierHandlers.NewCourierController(courierUseCase)
 
-	courierUseCase.StartAutoReleaseExpired(ctx, getIntervalFromEnv())
+	go courierUseCase.StartAutoReleaseExpired(ctx, getIntervalFromEnv())
 
 	deliveryRepository := deliveryRepository.NewDeliveryRepository(dbPool)
 	deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository)

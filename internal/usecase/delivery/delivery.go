@@ -3,12 +3,11 @@ package delivery
 import (
 	"context"
 	"errors"
-	"fmt"
 	model "service-courier/internal/model/courier"
 	"service-courier/internal/model/delivery"
 	repoCourier "service-courier/internal/repository/courier"
 	repoDelivery "service-courier/internal/repository/delivery"
-	s "service-courier/internal/usecase/courier"
+	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
 	"time"
 )
 
@@ -16,26 +15,11 @@ type TransportType string
 
 type DeliveryUseCase struct {
 	deliveryRepository deliveryRepository
-	courierRepository s.CourierRepository
+	courierRepository сourierRepository
 }
 
-func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository s.CourierRepository) *DeliveryUseCase {
+func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository сourierRepository) *DeliveryUseCase {
 	return &DeliveryUseCase{deliveryRepository: deliveryRepository, courierRepository: courierRepository}
-}
-
-type DeliveryTimeFactory struct{}
-
-func (f DeliveryTimeFactory) createFactory(t string) (deliveryTimeStrategy, error) {
-	switch t {
-	case "on_foot":
-		return OnFootStrategy{}, nil
-	case "scooter":
-		return ScooterStrategy{}, nil
-	case "car":
-		return CarStrategy{}, nil
-	default:
-		return nil, fmt.Errorf("unknown transport type: %s", t)
-	}
 }
 
 func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.Delivery, error) {
@@ -48,8 +32,8 @@ func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.Deliv
 		return nil, err	
 	}
 
-	factory := DeliveryTimeFactory{}
-	strategy, err := factory.createFactory(courier.TransportType)
+	factory := deliverytimefactory.NewDeliveryTimeFactory()
+	strategy, err := factory.CreateFactory(courier.TransportType)
 	if err != nil {
 		return nil, err
 	}

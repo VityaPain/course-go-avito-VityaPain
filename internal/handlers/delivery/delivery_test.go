@@ -32,7 +32,7 @@ func TestAssignCourier_Success(t *testing.T) {
 	respModel := &model.Delivery{
 		CourierId:       10,
 		OrderId:         "ORDER123",
-		TransportType:   "car",
+		TransportType:   model.TransportCar,
 		DeliveryDeadline: deadline,
 	}
 	mockUC.EXPECT().AssignCourier(gomock.Any(), reqModel).Return(respModel, nil)
