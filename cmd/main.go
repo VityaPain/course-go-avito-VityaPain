@@ -13,6 +13,7 @@ import (
 	deliveryHandlers "service-courier/internal/handlers/delivery"
 	courierRepository "service-courier/internal/repository/courier"
 	deliveryRepository "service-courier/internal/repository/delivery"
+	"service-courier/internal/repository/utils/transaction"
 	"service-courier/internal/usecase/courier"
 	"service-courier/internal/usecase/delivery"
 	"service-courier/pkg/config"
@@ -55,14 +56,15 @@ func main() {
 		log.Fatal(err)
 	}
 
-	courierRepository := courierRepository.NewCourierRepository(dbPool)
+	transactionManager := transaction.NewManager(dbPool)
+	courierRepository := courierRepository.NewCourierRepository(transactionManager)
 	courierUseCase := courier.NewCourierUseCase(courierRepository)
 	courier := courierHandlers.NewCourierController(courierUseCase)
 
 	go courierUseCase.StartAutoReleaseExpired(ctx, getIntervalFromEnv())
 
-	deliveryRepository := deliveryRepository.NewDeliveryRepository(dbPool)
-	deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository)
+	deliveryRepository := deliveryRepository.NewDeliveryRepository(transactionManager)
+	deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository, transactionManager)
 	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
 

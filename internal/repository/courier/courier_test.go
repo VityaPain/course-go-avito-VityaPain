@@ -6,6 +6,7 @@ import (
 	"math/rand"
 	model "service-courier/internal/model/courier"
 	"service-courier/internal/repository/courier"
+	"service-courier/internal/repository/utils/transaction"
 	"testing"
 	"time"
 
@@ -24,6 +25,17 @@ func randomString(length int) string {
     }
     return string(b)
 }
+
+type testTransactionManager struct {
+	pool *pgxpool.Pool
+}
+
+func (m *testTransactionManager) GetConn(
+	ctx context.Context,
+) (transaction.Connection, error) {
+	return m.pool, nil
+}
+
 
 type CourierRepositorySuite struct {
 	suite.Suite
@@ -66,7 +78,12 @@ func (s *CourierRepositorySuite) SetupSuite() {
 	s.Require().NoError(err)
 
 	s.DB = pool
-	s.Repo = courier.NewCourierRepository(pool)
+
+	tm := &testTransactionManager{
+		pool: pool,
+	}
+
+	s.Repo = courier.NewCourierRepository(tm)
 
 	s.createTables()
 }

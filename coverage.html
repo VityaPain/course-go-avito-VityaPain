@@ -69,23 +69,27 @@
 				
 				<option value="file6">service-courier/internal/handlers/ping.go (0.0%)</option>
 				
-				<option value="file7">service-courier/internal/repository/courier/courier.go (83.3%)</option>
+				<option value="file7">service-courier/internal/repository/courier/courier.go (70.2%)</option>
 				
-				<option value="file8">service-courier/internal/repository/delivery/delivery.go (88.2%)</option>
+				<option value="file8">service-courier/internal/repository/delivery/delivery.go (82.6%)</option>
 				
-				<option value="file9">service-courier/internal/usecase/courier/courier.go (72.3%)</option>
+				<option value="file9">service-courier/internal/repository/utils/transaction/transaction_manager.go (0.0%)</option>
 				
-				<option value="file10">service-courier/internal/usecase/courier/mocks/repo_mock.go (0.0%)</option>
+				<option value="file10">service-courier/internal/usecase/courier/courier.go (72.3%)</option>
 				
-				<option value="file11">service-courier/internal/usecase/delivery/delivery.go (0.0%)</option>
+				<option value="file11">service-courier/internal/usecase/courier/mocks/repo_mock.go (0.0%)</option>
 				
-				<option value="file12">service-courier/internal/usecase/delivery/delivery_time_factory/delivery_strategy.go (100.0%)</option>
+				<option value="file12">service-courier/internal/usecase/delivery/delivery.go (91.7%)</option>
 				
-				<option value="file13">service-courier/internal/usecase/delivery/delivery_time_factory/delivery_time_factory.go (100.0%)</option>
+				<option value="file13">service-courier/internal/usecase/delivery/delivery_time_factory/delivery_strategy.go (100.0%)</option>
 				
-				<option value="file14">service-courier/pkg/config/config.go (0.0%)</option>
+				<option value="file14">service-courier/internal/usecase/delivery/delivery_time_factory/delivery_time_factory.go (100.0%)</option>
 				
-				<option value="file15">service-courier/pkg/db/db.go (0.0%)</option>
+				<option value="file15">service-courier/internal/usecase/delivery/mocks/repo_mock.go (0.0%)</option>
+				
+				<option value="file16">service-courier/pkg/config/config.go (0.0%)</option>
+				
+				<option value="file17">service-courier/pkg/db/db.go (0.0%)</option>
 				
 				</select>
 			</div>
@@ -114,6 +118,7 @@ import (
         deliveryHandlers "service-courier/internal/handlers/delivery"
         courierRepository "service-courier/internal/repository/courier"
         deliveryRepository "service-courier/internal/repository/delivery"
+        "service-courier/internal/repository/utils/transaction"
         "service-courier/internal/usecase/courier"
         "service-courier/internal/usecase/delivery"
         "service-courier/pkg/config"
@@ -156,14 +161,15 @@ func main() <span class="cov0" title="0">{
                 log.Fatal(err)
         }</span>
 
-        <span class="cov0" title="0">courierRepository := courierRepository.NewCourierRepository(dbPool)
+        <span class="cov0" title="0">transactionManager := transaction.NewManager(dbPool)
+        courierRepository := courierRepository.NewCourierRepository(transactionManager)
         courierUseCase := courier.NewCourierUseCase(courierRepository)
         courier := courierHandlers.NewCourierController(courierUseCase)
 
         go courierUseCase.StartAutoReleaseExpired(ctx, getIntervalFromEnv())
 
-        deliveryRepository := deliveryRepository.NewDeliveryRepository(dbPool)
-        deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository)
+        deliveryRepository := deliveryRepository.NewDeliveryRepository(transactionManager)
+        deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository, transactionManager)
         delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
 
@@ -724,22 +730,28 @@ import (
         "strings"
 
         "github.com/jackc/pgx/v5"
-        "github.com/jackc/pgx/v5/pgxpool"
+        "github.com/lib/pq"
 )
 
 
 type CourierRepository struct {
-        pool *pgxpool.Pool
+        transactionManager manager
 }
 
-func NewCourierRepository(pool *pgxpool.Pool) *CourierRepository <span class="cov8" title="1">{
-        return &amp;CourierRepository{pool: pool}
+func NewCourierRepository(tm manager) *CourierRepository <span class="cov8" title="1">{
+        return &amp;CourierRepository{transactionManager: tm}
 }</span>
 
 // GetOneById возвращает одного курьера по его ID
 func (r *CourierRepository) GetOneById(ctx context.Context, id int) (*model.CourierDB, error) <span class="cov8" title="1">{
         var courier model.CourierDB
-        err := r.pool.QueryRow(ctx, `
+
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return &amp;model.CourierDB{}, fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">err = conn.QueryRow(ctx, `
                 SELECT id, name, phone, status, transport_type
                 FROM couriers
                 WHERE id = $1
@@ -764,7 +776,12 @@ func (r *CourierRepository) GetOneById(ctx context.Context, id int) (*model.Cour
 
 // GetAll возвращает всех курьеров
 func (r *CourierRepository) GetAll(ctx context.Context) ([]model.CourierDB, error) <span class="cov8" title="1">{
-        rows, err := r.pool.Query(ctx, `
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return []model.CourierDB{}, fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">rows, err := conn.Query(ctx, `
                 SELECT id, name, phone, status, transport_type
                 FROM couriers
                 ORDER BY id
@@ -807,7 +824,13 @@ func (r *CourierRepository) GetAll(ctx context.Context) ([]model.CourierDB, erro
 // Create создает нового курьера
 func (r *CourierRepository) Create(ctx context.Context, courier *model.CourierDB) (int, error) <span class="cov8" title="1">{
         var id int
-        err := r.pool.QueryRow(ctx, `
+
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return 0, fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">err = conn.QueryRow(ctx, `
                 INSERT INTO couriers (name, phone, status, transport_type)
                 VALUES ($1, $2, $3, $4)
                 RETURNING id
@@ -824,9 +847,36 @@ func (r *CourierRepository) Create(ctx context.Context, courier *model.CourierDB
         <span class="cov8" title="1">return id, nil</span>
 }
 
+func (r *CourierRepository) UpdateStatus(ctx context.Context, courierIDs []int, status string) error <span class="cov0" title="0">{
+        if len(courierIDs) == 0 </span><span class="cov0" title="0">{
+                return nil
+        }</span>
+
+        <span class="cov0" title="0">conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov0" title="0">_, err = conn.Exec(ctx, `
+                UPDATE couriers
+                SET status = $1, updated_at = NOW()
+                WHERE id = ANY($2)
+        `, status, pq.Array(courierIDs))
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("database error: %w", err)
+        }</span>
+
+        <span class="cov0" title="0">return nil</span>
+}
+
 // Update обновляет данные курьера
 func (r *CourierRepository) Update(ctx context.Context, courier *model.CourierDB) error <span class="cov8" title="1">{
-        result, err := r.pool.Exec(ctx, `
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">result, err := conn.Exec(ctx, `
                 UPDATE couriers
                 SET name = $1, phone = $2, status = $3, updated_at = NOW(), transport_type = $4
                 WHERE id = $5
@@ -848,7 +898,12 @@ func (r *CourierRepository) Update(ctx context.Context, courier *model.CourierDB
 
 // Delete удаляет данные курьера
 func (r *CourierRepository) Delete(ctx context.Context, id int) error <span class="cov8" title="1">{
-        result, err := r.pool.Exec(ctx, `
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">result, err := conn.Exec(ctx, `
                 DELETE FROM couriers 
                 WHERE id = $1
         `, id)
@@ -866,7 +921,12 @@ func (r *CourierRepository) Delete(ctx context.Context, id int) error <span clas
 
 // ReleaseExpired ставит курьера доступным, если дедлайн его заказа завершен
 func (r *CourierRepository) ReleaseExpired(ctx context.Context) error <span class="cov8" title="1">{
-    _, err := r.pool.Exec(ctx, `
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+    <span class="cov8" title="1">_, err = conn.Exec(ctx, `
                 UPDATE couriers c
                 SET status = 'available'
                 FROM (
@@ -881,13 +941,19 @@ func (r *CourierRepository) ReleaseExpired(ctx context.Context) error <span clas
                 AND c.status = 'busy';
     `)
 
-    return err
-}</span>
+    return err</span>
+}
 
 // GetFree получает курьера, у которого меньше всего доставленных заказов
 func (r *CourierRepository) GetFree(ctx context.Context) (*model.CourierDB, error) <span class="cov8" title="1">{
         var courier model.CourierDB
-        err := r.pool.QueryRow(ctx, `
+
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return &amp;model.CourierDB{}, fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">err = conn.QueryRow(ctx, `
                 SELECT c.id, c.name, c.phone, c.status, c.transport_type
                 FROM couriers c
                 LEFT JOIN delivery d
@@ -925,21 +991,26 @@ import (
 
         "github.com/jackc/pgx/v5"
         "github.com/jackc/pgx/v5/pgconn"
-        "github.com/jackc/pgx/v5/pgxpool"
 )
 
 
 type DeliveryRepository struct {
-        pool *pgxpool.Pool
+        transactionManager manager
 }
 
-func NewDeliveryRepository(pool *pgxpool.Pool) *DeliveryRepository <span class="cov8" title="1">{
-        return &amp;DeliveryRepository{pool: pool}
+func NewDeliveryRepository(transactionManager manager) *DeliveryRepository <span class="cov8" title="1">{
+        return &amp;DeliveryRepository{transactionManager: transactionManager}
 }</span>
 
 func (r *DeliveryRepository) Assign(ctx context.Context, d *delivery.DeliveryDB) (*delivery.DeliveryDB, error) <span class="cov8" title="1">{
         var delivery delivery.DeliveryDB
-        err := r.pool.QueryRow(ctx, `
+
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">err = conn.QueryRow(ctx, `
                 INSERT INTO delivery (courier_id, order_id, assigned_at, deadline)
                 VALUES ($1, $2, $3, $4)
                 RETURNING id, courier_id, order_id, assigned_at, deadline
@@ -960,7 +1031,13 @@ func (r *DeliveryRepository) Assign(ctx context.Context, d *delivery.DeliveryDB)
 
 func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*delivery.UnassignCourierResponce, error) <span class="cov8" title="1">{
         var responce delivery.UnassignCourierResponce
-        err := r.pool.QueryRow(ctx, `
+
+        conn, err := r.transactionManager.GetConn(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, fmt.Errorf("get conn from transaction manager: %w", err)
+        }</span>
+
+        <span class="cov8" title="1">err = conn.QueryRow(ctx, `
                 DELETE FROM delivery
                 WHERE order_id = $1
                 RETURNING order_id, courier_id
@@ -980,7 +1057,117 @@ func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*del
 
 </pre>
 		
-		<pre class="file" id="file9" style="display: none">package courier
+		<pre class="file" id="file9" style="display: none">package transaction
+
+import (
+        "context"
+        "errors"
+        "fmt"
+        "log"
+
+        model "service-courier/internal/model/transaction"
+
+        "github.com/jackc/pgx/v5"
+        "github.com/jackc/pgx/v5/pgxpool"
+)
+
+type manager struct {
+        pool *pgxpool.Pool
+}
+
+type txKey struct{}
+type txRequiredKey struct {}
+
+func NewManager(pool *pgxpool.Pool) *manager <span class="cov0" title="0">{
+        return &amp;manager{pool: pool}
+}</span>
+
+func (tm *manager) InTransaction(ctx context.Context, options *model.TransactionOptions, fn func(context.Context) error) (err error) <span class="cov0" title="0">{
+        var pgxOptions pgx.TxOptions
+
+        if options != nil </span><span class="cov0" title="0">{
+                if options.IsolationLevel != nil </span><span class="cov0" title="0">{
+                        pgxOptions.IsoLevel = pgx.TxIsoLevel(*options.IsolationLevel)
+                }</span>
+                <span class="cov0" title="0">if options.AccessMode != nil </span><span class="cov0" title="0">{
+                        pgxOptions.AccessMode = pgx.TxAccessMode(*options.AccessMode)
+                }</span>
+                <span class="cov0" title="0">if options.DeferrableMode != nil </span><span class="cov0" title="0">{
+                        pgxOptions.DeferrableMode = pgx.TxDeferrableMode(*options.DeferrableMode)
+                }</span>
+        }
+
+        <span class="cov0" title="0">tx, e := tm.pool.BeginTx(ctx, pgxOptions)
+        if e != nil </span><span class="cov0" title="0">{
+                return e
+        }</span>
+
+        <span class="cov0" title="0">defer func() </span><span class="cov0" title="0">{
+                if p := recover(); p != nil </span><span class="cov0" title="0">{
+                        rollbackErr := tx.Rollback(ctx)
+                        if rollbackErr != nil </span><span class="cov0" title="0">{
+                                log.Println(fmt.Errorf("tx rollback err: %w", rollbackErr))
+                        }</span>
+                        <span class="cov0" title="0">panic(p)</span>
+                } else<span class="cov0" title="0"> if err != nil </span><span class="cov0" title="0">{
+                        log.Println("tx rollback, err: ", err)
+
+                        rollbackErr := tx.Rollback(ctx)
+                        if rollbackErr != nil </span><span class="cov0" title="0">{
+                                log.Println(fmt.Errorf("tx rollback err: %w", err))
+                        }</span>
+                } else<span class="cov0" title="0"> {
+                        err = tx.Commit(ctx)
+                        if err != nil </span><span class="cov0" title="0">{
+                                log.Println(fmt.Errorf("tx commit err: %w", err))
+                        }</span>
+                }
+        }()
+
+        <span class="cov0" title="0">ctxWithTx := context.WithValue(ctx, txKey{}, tx)
+        ctxWithTx = context.WithValue(ctxWithTx, txRequiredKey{}, true)
+        err = fn(ctxWithTx)
+
+        return</span>
+}
+
+func (tm *manager) GetConn(ctx context.Context) (conn Connection, err error) <span class="cov0" title="0">{
+        required, err := tm.isTransactionRequired(ctx)
+        if err != nil </span><span class="cov0" title="0">{
+                return nil, err
+        }</span>
+
+        <span class="cov0" title="0">if required </span><span class="cov0" title="0">{
+                tx := tm.getTx(ctx)
+                return tx, nil
+        }</span>
+
+        <span class="cov0" title="0">return tm.pool, nil</span>
+}
+
+func (tm *manager) isTransactionRequired(ctx context.Context) (bool, error) <span class="cov0" title="0">{
+        required, ok := ctx.Value(txRequiredKey{}).(bool)
+        if ok </span><span class="cov0" title="0">{
+                if required </span><span class="cov0" title="0">{
+                        tx := tm.getTx(ctx)
+                        if tx == nil </span><span class="cov0" title="0">{
+                                return false, errors.New("transaction required, but not found")
+                        }</span>
+                }
+                <span class="cov0" title="0">return required, nil</span>
+        } else<span class="cov0" title="0"> {
+                return false, nil
+        }</span>
+}
+
+func (tm *manager) getTx(ctx context.Context) *pgxpool.Tx <span class="cov0" title="0">{
+        if tx, ok := ctx.Value(txKey{}).(*pgxpool.Tx); ok </span><span class="cov0" title="0">{
+                return tx
+        }</span>
+        <span class="cov0" title="0">return nil</span>
+}</pre>
+		
+		<pre class="file" id="file10" style="display: none">package courier
 
 import (
         "context"
@@ -1127,7 +1314,7 @@ func (u *CourierUseCase) StartAutoReleaseExpired(ctx context.Context, interval t
         }
 }</pre>
 		
-		<pre class="file" id="file10" style="display: none">// Code generated by MockGen. DO NOT EDIT.
+		<pre class="file" id="file11" style="display: none">// Code generated by MockGen. DO NOT EDIT.
 // Source: contract.go
 
 // Package mocks is a generated GoMock package.
@@ -1267,7 +1454,7 @@ func (mr *MockCourierRepositoryMockRecorder) Update(ctx, req interface{}) *gomoc
 }</span>
 </pre>
 		
-		<pre class="file" id="file11" style="display: none">package delivery
+		<pre class="file" id="file12" style="display: none">package delivery
 
 import (
         "context"
@@ -1275,7 +1462,6 @@ import (
         model "service-courier/internal/model/courier"
         "service-courier/internal/model/delivery"
         repoCourier "service-courier/internal/repository/courier"
-        repoDelivery "service-courier/internal/repository/delivery"
         deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
         "time"
 )
@@ -1285,102 +1471,97 @@ type TransportType string
 type DeliveryUseCase struct {
         deliveryRepository deliveryRepository
         courierRepository сourierRepository
+        tm txManager
 }
 
-func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository сourierRepository) *DeliveryUseCase <span class="cov0" title="0">{
-        return &amp;DeliveryUseCase{deliveryRepository: deliveryRepository, courierRepository: courierRepository}
+func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository сourierRepository, tm txManager) *DeliveryUseCase <span class="cov8" title="1">{
+        return &amp;DeliveryUseCase{deliveryRepository: deliveryRepository, courierRepository: courierRepository, tm: tm}
 }</span>
 
-func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.Delivery, error) <span class="cov0" title="0">{
+func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.Delivery, error) <span class="cov8" title="1">{
         courier, err := u.courierRepository.GetFree(ctx)
 
-        if err != nil </span><span class="cov0" title="0">{
+        if err != nil </span><span class="cov8" title="1">{
                 if errors.Is(err, repoCourier.ErrFreeCourierNotFound) </span><span class="cov0" title="0">{
                         return nil, ErrFreeCourierNotFound
                 }</span>
-                <span class="cov0" title="0">return nil, err</span>        
+                <span class="cov8" title="1">return nil, err</span>        
         }
 
-        <span class="cov0" title="0">factory := deliverytimefactory.NewDeliveryTimeFactory()
+        <span class="cov8" title="1">factory := deliverytimefactory.NewDeliveryTimeFactory()
         strategy, err := factory.CreateFactory(courier.TransportType)
         if err != nil </span><span class="cov0" title="0">{
                 return nil, err
         }</span>
         
-        <span class="cov0" title="0">deliveryDB := &amp;delivery.DeliveryDB{
+        <span class="cov8" title="1">deliveryDB := &amp;delivery.DeliveryDB{
                 OrderId:          req.OrderId,
                 CourierId:        courier.ID,
                 AssignedAt:       time.Now(),
                 DeliveryDeadline: strategy.Deadline(),
         }
 
-        res, err := u.deliveryRepository.Assign(ctx, deliveryDB)
+        // транзакция
+        err = u.tm.InTransaction(ctx, nil, func(dbContext context.Context) error </span><span class="cov8" title="1">{
+                _, err := u.deliveryRepository.Assign(ctx, deliveryDB)
 
-        if err != nil </span><span class="cov0" title="0">{
-                if errors.Is(err, repoDelivery.ErrOrderExists) </span><span class="cov0" title="0">{
-                        return nil, ErrOrderExists
+                if err != nil </span><span class="cov0" title="0">{
+                        return nil
                 }</span>
-                <span class="cov0" title="0">return nil, err</span>
-        }
 
+                <span class="cov8" title="1">err = u.courierRepository.UpdateStatus(dbContext, []int{courier.ID}, string(model.BusyStatus))
 
-        <span class="cov0" title="0">c := &amp;model.CourierDB{
-                ID: courier.ID,
-                Name: courier.Name,
-                Phone: courier.Phone,
-                Status: "busy",
-                TransportType: courier.TransportType,
-        }
+                if err != nil </span><span class="cov8" title="1">{
+                        return err
+                }</span>
 
-        err = u.courierRepository.Update(ctx, c)
+                <span class="cov8" title="1">return nil</span>
+        })
 
-        if err != nil </span><span class="cov0" title="0">{
+        <span class="cov8" title="1">if err != nil </span><span class="cov8" title="1">{
                 return nil, err
         }</span>
 
-        <span class="cov0" title="0">d := &amp;delivery.Delivery{
-                ID:               res.ID,
-                OrderId:          res.OrderId,
-                CourierId:        res.CourierId,
-                DeliveryDeadline: res.DeliveryDeadline,
-                TransportType:    c.TransportType,
+        <span class="cov8" title="1">d := &amp;delivery.Delivery{
+                ID:               deliveryDB.ID,
+                OrderId:          deliveryDB.OrderId,
+                CourierId:        deliveryDB.CourierId,
+                DeliveryDeadline: deliveryDB.DeliveryDeadline,
+                TransportType:    courier.TransportType,
         }
 
         return d, nil</span>
 }
 
-func (u *DeliveryUseCase) UnassignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.UnassignCourierResponce, error) <span class="cov0" title="0">{
-        res, err := u.deliveryRepository.Unassign(ctx, req.OrderId)
-
-        if err != nil </span><span class="cov0" title="0">{
-                if errors.Is(err, repoDelivery.ErrDeliveryNotFound) </span><span class="cov0" title="0">{
-                        return nil, ErrDeliveryNotFound
+func (u *DeliveryUseCase) UnassignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.UnassignCourierResponce, error) <span class="cov8" title="1">{
+        var res delivery.UnassignCourierResponce
+        err := u.tm.InTransaction(ctx, nil, func(dbContext context.Context) error </span><span class="cov8" title="1">{
+                dbRes, dbErr := u.deliveryRepository.Unassign(dbContext, req.OrderId)
+                if dbErr != nil </span><span class="cov8" title="1">{
+                        return dbErr
                 }</span>
-                <span class="cov0" title="0">return nil, err</span>
-        }
 
-        <span class="cov0" title="0">courier, err := u.courierRepository.GetOneById(ctx, res.CourierId)
-        if err != nil </span><span class="cov0" title="0">{
+                <span class="cov8" title="1">res = delivery.UnassignCourierResponce{
+                        CourierId: dbRes.CourierId,
+                        OrderId: dbRes.OrderId,
+                }
+
+                dbErr = u.courierRepository.UpdateStatus(dbContext, []int{dbRes.CourierId}, string(model.AvailableStatus))
+                if dbErr != nil </span><span class="cov8" title="1">{
+                        return dbErr
+                }</span>
+
+                <span class="cov8" title="1">return nil</span>
+        })
+
+        <span class="cov8" title="1">if err != nil </span><span class="cov8" title="1">{
                 return nil, err
         }</span>
 
-        <span class="cov0" title="0">c := &amp;model.CourierDB{
-                ID: courier.ID,
-                Name: courier.Name,
-                Phone: courier.Phone,
-                Status: "available",
-                TransportType: courier.TransportType,
-        }
-
-        err = u.courierRepository.Update(ctx, c)
-        if err != nil </span><span class="cov0" title="0">{
-                return nil, err
-        }</span>
-
-        <span class="cov0" title="0">return res, nil</span>
+        <span class="cov8" title="1">return &amp;res, nil</span>
 }</pre>
 		
-		<pre class="file" id="file12" style="display: none">package deliverytimefactory
+		<pre class="file" id="file13" style="display: none">package deliverytimefactory
 
 import "time"
 
@@ -1400,7 +1581,7 @@ func (s CarStrategy) Deadline() time.Time <span class="cov8" title="1">{
         return time.Now().Add(5 * time.Minute)
 }</pre>
 		
-		<pre class="file" id="file13" style="display: none">package deliverytimefactory
+		<pre class="file" id="file14" style="display: none">package deliverytimefactory
 
 import (
         "fmt"
@@ -1427,7 +1608,166 @@ func (f DeliveryTimeFactory) CreateFactory(t string) (deliveryTimeStrategy, erro
         }
 }</pre>
 		
-		<pre class="file" id="file14" style="display: none">package config
+		<pre class="file" id="file15" style="display: none">// Code generated by MockGen. DO NOT EDIT.
+// Source: contract.go
+
+// Package mocks is a generated GoMock package.
+package mocks
+
+import (
+        context "context"
+        reflect "reflect"
+        model "service-courier/internal/model/courier"
+        delivery "service-courier/internal/model/delivery"
+        transaction "service-courier/internal/model/transaction"
+
+        gomock "github.com/golang/mock/gomock"
+)
+
+// MockdeliveryRepository is a mock of deliveryRepository interface.
+type MockdeliveryRepository struct {
+        ctrl     *gomock.Controller
+        recorder *MockdeliveryRepositoryMockRecorder
+}
+
+// MockdeliveryRepositoryMockRecorder is the mock recorder for MockdeliveryRepository.
+type MockdeliveryRepositoryMockRecorder struct {
+        mock *MockdeliveryRepository
+}
+
+// NewMockdeliveryRepository creates a new mock instance.
+func NewMockdeliveryRepository(ctrl *gomock.Controller) *MockdeliveryRepository <span class="cov0" title="0">{
+        mock := &amp;MockdeliveryRepository{ctrl: ctrl}
+        mock.recorder = &amp;MockdeliveryRepositoryMockRecorder{mock}
+        return mock
+}</span>
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockdeliveryRepository) EXPECT() *MockdeliveryRepositoryMockRecorder <span class="cov0" title="0">{
+        return m.recorder
+}</span>
+
+// Assign mocks base method.
+func (m *MockdeliveryRepository) Assign(ctx context.Context, d *delivery.DeliveryDB) (*delivery.DeliveryDB, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "Assign", ctx, d)
+        ret0, _ := ret[0].(*delivery.DeliveryDB)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// Assign indicates an expected call of Assign.
+func (mr *MockdeliveryRepositoryMockRecorder) Assign(ctx, delivery interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Assign", reflect.TypeOf((*MockdeliveryRepository)(nil).Assign), ctx, delivery)
+}</span>
+
+// Unassign mocks base method.
+func (m *MockdeliveryRepository) Unassign(ctx context.Context, orderId string) (*delivery.UnassignCourierResponce, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "Unassign", ctx, orderId)
+        ret0, _ := ret[0].(*delivery.UnassignCourierResponce)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// Unassign indicates an expected call of Unassign.
+func (mr *MockdeliveryRepositoryMockRecorder) Unassign(ctx, orderId interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Unassign", reflect.TypeOf((*MockdeliveryRepository)(nil).Unassign), ctx, orderId)
+}</span>
+
+// MockсourierRepository is a mock of сourierRepository interface.
+type MockсourierRepository struct {
+        ctrl     *gomock.Controller
+        recorder *MockсourierRepositoryMockRecorder
+}
+
+// MockсourierRepositoryMockRecorder is the mock recorder for MockсourierRepository.
+type MockсourierRepositoryMockRecorder struct {
+        mock *MockсourierRepository
+}
+
+// NewMockсourierRepository creates a new mock instance.
+func NewMockсourierRepository(ctrl *gomock.Controller) *MockсourierRepository <span class="cov0" title="0">{
+        mock := &amp;MockсourierRepository{ctrl: ctrl}
+        mock.recorder = &amp;MockсourierRepositoryMockRecorder{mock}
+        return mock
+}</span>
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MockсourierRepository) EXPECT() *MockсourierRepositoryMockRecorder <span class="cov0" title="0">{
+        return m.recorder
+}</span>
+
+// GetFree mocks base method.
+func (m *MockсourierRepository) GetFree(ctx context.Context) (*model.CourierDB, error) <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "GetFree", ctx)
+        ret0, _ := ret[0].(*model.CourierDB)
+        ret1, _ := ret[1].(error)
+        return ret0, ret1
+}</span>
+
+// GetFree indicates an expected call of GetFree.
+func (mr *MockсourierRepositoryMockRecorder) GetFree(ctx interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetFree", reflect.TypeOf((*MockсourierRepository)(nil).GetFree), ctx)
+}</span>
+
+// UpdateStatus mocks base method.
+func (m *MockсourierRepository) UpdateStatus(ctx context.Context, courierIDs []int, status string) error <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "UpdateStatus", ctx, courierIDs, status)
+        ret0, _ := ret[0].(error)
+        return ret0
+}</span>
+
+// UpdateStatus indicates an expected call of UpdateStatus.
+func (mr *MockсourierRepositoryMockRecorder) UpdateStatus(ctx, courierIDs, status interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "UpdateStatus", reflect.TypeOf((*MockсourierRepository)(nil).UpdateStatus), ctx, courierIDs, status)
+}</span>
+
+// MocktxManager is a mock of txManager interface.
+type MocktxManager struct {
+        ctrl     *gomock.Controller
+        recorder *MocktxManagerMockRecorder
+}
+
+// MocktxManagerMockRecorder is the mock recorder for MocktxManager.
+type MocktxManagerMockRecorder struct {
+        mock *MocktxManager
+}
+
+// NewMocktxManager creates a new mock instance.
+func NewMocktxManager(ctrl *gomock.Controller) *MocktxManager <span class="cov0" title="0">{
+        mock := &amp;MocktxManager{ctrl: ctrl}
+        mock.recorder = &amp;MocktxManagerMockRecorder{mock}
+        return mock
+}</span>
+
+// EXPECT returns an object that allows the caller to indicate expected use.
+func (m *MocktxManager) EXPECT() *MocktxManagerMockRecorder <span class="cov0" title="0">{
+        return m.recorder
+}</span>
+
+// InTransaction mocks base method.
+func (m *MocktxManager) InTransaction(ctx context.Context, options *transaction.TransactionOptions, fn func(context.Context) error) error <span class="cov0" title="0">{
+        m.ctrl.T.Helper()
+        ret := m.ctrl.Call(m, "InTransaction", ctx, options, fn)
+        ret0, _ := ret[0].(error)
+        return ret0
+}</span>
+
+// InTransaction indicates an expected call of InTransaction.
+func (mr *MocktxManagerMockRecorder) InTransaction(ctx, options, fn interface{}) *gomock.Call <span class="cov0" title="0">{
+        mr.mock.ctrl.T.Helper()
+        return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "InTransaction", reflect.TypeOf((*MocktxManager)(nil).InTransaction), ctx, options, fn)
+}</span>
+</pre>
+		
+		<pre class="file" id="file16" style="display: none">package config
 
 import (
         "fmt"
@@ -1494,7 +1834,7 @@ func (c *Config) Validate() error <span class="cov0" title="0">{
 }
 </pre>
 		
-		<pre class="file" id="file15" style="display: none">package db
+		<pre class="file" id="file17" style="display: none">package db
 
 import (
         "context"
