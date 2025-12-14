@@ -1,0 +1,63 @@
+package delivery
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"service-courier/internal/model/delivery"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+)
+
+
+type DeliveryRepository struct {
+	pool *pgxpool.Pool
+}
+
+func NewDeliveryRepository(pool *pgxpool.Pool) *DeliveryRepository {
+	return &DeliveryRepository{pool: pool}
+}
+
+func (r *DeliveryRepository) Assign(ctx context.Context, d *delivery.DeliveryDB) (*delivery.DeliveryDB, error) {
+	var delivery delivery.DeliveryDB
+	err := r.pool.QueryRow(ctx, `
+		INSERT INTO delivery (courier_id, order_id, assigned_at, deadline)
+		VALUES ($1, $2, $3, $4)
+		RETURNING id, courier_id, order_id, assigned_at, deadline
+	`, d.CourierId, d.OrderId, d.AssignedAt, d.DeliveryDeadline).Scan(&delivery.ID, &delivery.CourierId, &delivery.OrderId, &delivery.AssignedAt, &delivery.DeliveryDeadline)
+
+	if err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) {
+			if pgErr.Code == "23505" {
+				return nil, ErrOrderExists
+			}
+		}
+		return nil, fmt.Errorf("database error: %w", err)
+	}
+
+	return &delivery, nil
+}
+
+func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*delivery.UnassignCourierResponce, error) {
+	var responce delivery.UnassignCourierResponce
+	err := r.pool.QueryRow(ctx, `
+		DELETE FROM delivery
+		WHERE order_id = $1
+		RETURNING order_id, courier_id
+	`, orderId).Scan(&responce.OrderId, &responce.CourierId)
+
+	
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrDeliveryNotFound
+		}
+		return nil, fmt.Errorf("database error: %w", err)
+	}
+
+	return &responce, nil
+
+}
+

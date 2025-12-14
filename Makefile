@@ -7,7 +7,7 @@ ifneq (,$(wildcard .env))
 endif
 
 # Папка с миграциями
-MIGRATIONS_DIR ?= ./migrations
+MIGRATIONS_DIR ?= $(GOOSE_DIR)
 
 # Команды Goose
 GOOSE_CMD ?= goose
@@ -29,4 +29,4 @@ ifndef NAME
 	$(error NAME переменная обязательна, например: make migrate-create NAME=add_couriers_table)
 endif
 	@echo "Создаём новую миграцию: $(NAME)"
-	@$(GOOSE_CMD) create $(NAME) sql
+	@$(GOOSE_CMD) -dir $(MIGRATIONS_DIR) create $(NAME) sql

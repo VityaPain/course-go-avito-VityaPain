@@ -3,16 +3,18 @@ package courier
 import (
 	"context"
 	"errors"
+	"log"
+	"time"
 
-	"service-courier/internal/model"
-	"service-courier/internal/repository"
+	model "service-courier/internal/model/courier"
+	"service-courier/internal/repository/courier"
 )
 
 type CourierUseCase struct {
-	repository courierRepository
+	repository CourierRepository
 }
 
-func NewCourierUseCase(repository courierRepository) *CourierUseCase {
+func NewCourierUseCase(repository CourierRepository) *CourierUseCase {
 	return &CourierUseCase{repository: repository}
 }
 
@@ -21,7 +23,7 @@ func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Courier
 	courierDB, err := u.repository.GetOneById(ctx, id)
 
 	if err != nil {
-		if errors.Is(err, repository.ErrCourierNotFound) {
+		if errors.Is(err, courier.ErrCourierNotFound) {
 			return nil, ErrCourierNotFound
 		}
 		return nil, err
@@ -32,6 +34,7 @@ func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Courier
 		Name: courierDB.Name,
 		Phone: courierDB.Phone,
 		Status: courierDB.Status,
+		TransportType: courierDB.TransportType,
 	}
 
 	return courier, nil
@@ -52,6 +55,7 @@ func (u *CourierUseCase) GetCouriers(ctx context.Context) ([]model.Courier, erro
 			Name: courierDB.Name,
 			Phone: courierDB.Phone,
 			Status: courierDB.Status,
+			TransportType: courierDB.TransportType,
 		}
 		couriers = append(couriers, courier)
 	}
@@ -69,11 +73,12 @@ func (u *CourierUseCase) CreateCourier(ctx context.Context, req *model.CourierCr
 		Name: req.Name,
 		Phone: req.Phone,
 		Status: req.Status,
+		TransportType: req.TransportType,
 	}
 	id, err := u.repository.Create(ctx, profileDB)
 
 	if err != nil {
-		if errors.Is(err, repository.ErrPhoneExists) {
+		if errors.Is(err, courier.ErrPhoneExists) {
 			return 0, ErrPhoneExists
 		}
 		return 0, err
@@ -84,20 +89,21 @@ func (u *CourierUseCase) CreateCourier(ctx context.Context, req *model.CourierCr
 
 // UpdateCourier обновляет данные курьера
 func (u *CourierUseCase) UpdateCourier(ctx context.Context, req *model.CourierUpdateRequest) error {
-	courier := &model.CourierDB{
+	c := &model.CourierDB{
 		ID: req.ID,
 		Name: req.Name,
 		Phone: req.Phone,
 		Status: req.Status,
+		TransportType: req.TransportType,
 	}
 
-	err := u.repository.Update(ctx, courier)
+	err := u.repository.Update(ctx, c)
 
 	if err != nil {
 		switch {
-			case errors.Is(err, repository.ErrCourierNotFound):
+			case errors.Is(err, courier.ErrCourierNotFound):
 				return ErrCourierNotFound
-			case errors.Is(err, repository.ErrPhoneExists):
+			case errors.Is(err, courier.ErrPhoneExists):
 				return ErrPhoneExists
 			default:
 				return err
@@ -112,11 +118,29 @@ func (u *CourierUseCase) DeleteCourier(ctx context.Context, id int) error {
 	err := u.repository.Delete(ctx, id)
 
 	if err != nil {
-		if errors.Is(err, repository.ErrCourierNotFound) {
+		if errors.Is(err, courier.ErrCourierNotFound) {
 			return ErrCourierNotFound
 		}
 		return err
 	}
 
 	return nil
+}
+
+// StartAutoReleaseExpired запускает фоновую задачу для освобождения курьеров
+func (u *CourierUseCase) StartAutoReleaseExpired(ctx context.Context, interval time.Duration) {
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case <-ticker.C:
+			if err := u.repository.ReleaseExpired(ctx); err != nil {
+				log.Printf("failed to release expired couriers: %v", err)
+			}
+		case <-ctx.Done():
+			log.Println("auto-release stopped")
+			return
+		}
+	}
 }
