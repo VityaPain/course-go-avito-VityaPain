@@ -8,22 +8,29 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"service-courier/internal/gateway/orders"
 	"service-courier/internal/handlers"
 	courierHandlers "service-courier/internal/handlers/courier"
 	deliveryHandlers "service-courier/internal/handlers/delivery"
 	courierRepository "service-courier/internal/repository/courier"
 	deliveryRepository "service-courier/internal/repository/delivery"
+	cursorRepository "service-courier/internal/repository/utils/cursor"
 	"service-courier/internal/repository/utils/transaction"
 	"service-courier/internal/usecase/courier"
+	"service-courier/internal/usecase/cursor"
 	"service-courier/internal/usecase/delivery"
 	"service-courier/pkg/config"
 	"service-courier/pkg/db"
 	"syscall"
 	"time"
 
+	orderspb "service-courier/proto/orders"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 )
 
 var infoLog = log.New(os.Stdout, "", log.LstdFlags)
@@ -44,8 +51,17 @@ func getIntervalFromEnv() time.Duration {
     return interval
 }
 
+const address = "localhost:50052"
 
 func main() {
+	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("Failed to connect to gRPC server: %v", err)
+	}
+	defer conn.Close()
+	client := orderspb.NewOrdersServiceClient(conn)
+	orderGateway := orders.NewGateway(client)
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -67,6 +83,10 @@ func main() {
 	deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository, transactionManager)
 	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
+	cursorRepository := cursorRepository.NewCursorRepository(dbPool)
+	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5) * time.Second, "service-order")
+
+	go coursorUseCase.Run(ctx)
 
 	srv := &http.Server{
 		Addr:    ":" + resolvePort(cfg),

@@ -1,0 +1,75 @@
+package cursor
+
+import (
+	"context"
+	"fmt"
+	"log"
+	orderGateway "service-courier/internal/gateway/orders"
+	delivery "service-courier/internal/handlers/delivery"
+	deliveryModel "service-courier/internal/model/delivery"
+	"time"
+)
+
+type CursorWorker struct {
+	cursorRepository CursorRepository
+	orderGateway orderGateway.OrdersProvider
+	delivery delivery.DeliveryUseCase
+	interval time.Duration
+	cursorName string
+}
+
+func NewCursorUseCase(c CursorRepository, o orderGateway.OrdersProvider, d delivery.DeliveryUseCase, i time.Duration, cn string) *CursorWorker {
+	return &CursorWorker{
+		cursorRepository: c,
+		orderGateway: o,
+		delivery: d,
+		interval: i,
+		cursorName: cn,
+	}
+}
+
+func (w *CursorWorker) Run(ctx context.Context) error {
+	ticker := time.NewTicker(w.interval)
+	defer ticker.Stop()
+
+	cursor, err := w.cursorRepository.Get(ctx, w.cursorName)
+	if err != nil {
+		return fmt.Errorf("failed to get cursor: %w", err)
+	}
+
+	for {
+		select {
+		case <- ticker.C:
+			orders, err := w.orderGateway.GetOrders(ctx, cursor)
+			if err != nil {
+				continue
+			}
+
+			maxCursor := cursor
+
+			for _, order := range orders {
+				_, err := w.delivery.AssignCourier(ctx, &deliveryModel.DeliveryRequest{OrderId: order.ID})
+
+				if err != nil {
+					continue
+				}
+
+				if order.CreatedAt.After(cursor) {
+                    maxCursor = order.CreatedAt
+                }
+			}
+
+			if maxCursor.After(cursor) {
+                if err := w.cursorRepository.Save(ctx, w.cursorName, maxCursor); err != nil {
+                    fmt.Println("Failed to save cursor:", err)
+                    continue
+                }
+                cursor = maxCursor
+            }
+
+		case <-ctx.Done():
+			log.Println("cursor worker stopped")
+			return nil
+		}
+	}
+}

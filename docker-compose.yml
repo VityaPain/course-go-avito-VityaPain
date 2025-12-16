@@ -12,7 +12,19 @@ services:
       - pgdata:/var/lib/postgresql/data # Хранилище данных
     ports:
       - "${POSTGRES_PORT}:5432" # Проброс порта: хост:контейнер (хост берем из .env)
+  service-courier:
+    build: .
+    ports:
+      - "8082:8080"
+    environment:
+      - PORT=8080
+      - ORDER_SERVICE_HOST=http://service-order:8080
+    networks:
+      - infrastructure_default
 
 volumes:
   pgdata: # Объявление Named Volume
 
+networks:
+  infrastructure_default:
+    external: true
