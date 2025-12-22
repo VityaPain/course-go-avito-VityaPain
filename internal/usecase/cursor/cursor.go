@@ -6,8 +6,11 @@ import (
 	"log"
 	orderGateway "service-courier/internal/gateway/orders"
 	delivery "service-courier/internal/handlers/delivery"
+	"service-courier/internal/middleware/logging"
 	deliveryModel "service-courier/internal/model/delivery"
 	"time"
+
+	"go.uber.org/zap"
 )
 
 type CursorWorker struct {
@@ -34,6 +37,7 @@ func (w *CursorWorker) Run(ctx context.Context) error {
 
 	cursor, err := w.cursorRepository.Get(ctx, w.cursorName)
 	if err != nil {
+		logging.Logger.Error("failed to get cursor", zap.Error(err), zap.String("cusrsor name", w.cursorName))
 		return fmt.Errorf("failed to get cursor: %w", err)
 	}
 
@@ -61,7 +65,7 @@ func (w *CursorWorker) Run(ctx context.Context) error {
 
 			if maxCursor.After(cursor) {
                 if err := w.cursorRepository.Save(ctx, w.cursorName, maxCursor); err != nil {
-                    fmt.Println("Failed to save cursor:", err)
+					logging.Logger.Error("failed to save cursor", zap.Error(err), zap.String("cusrsor name", w.cursorName))
                     continue
                 }
                 cursor = maxCursor

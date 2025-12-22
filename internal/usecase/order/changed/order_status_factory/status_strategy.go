@@ -2,7 +2,6 @@ package orderstatusfactory
 
 import (
 	"context"
-	"fmt"
 	handler "service-courier/internal/handlers/delivery"
 	"service-courier/internal/model/delivery"
 )
@@ -20,7 +19,6 @@ type CompletedStrategy struct {
 }
 
 func (s CreatedStrategy) Handle(ctx context.Context, orderID string) error {
-	fmt.Print("\n ASSIGN ", orderID, "\n")
 	_, err := s.usecase.AssignCourier(ctx, &delivery.DeliveryRequest{
 		OrderId: orderID,
 	})

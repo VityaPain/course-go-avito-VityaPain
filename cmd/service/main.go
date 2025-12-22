@@ -17,6 +17,8 @@ import (
 	deliveryRepository "service-courier/internal/repository/delivery"
 	orderspb "service-courier/proto/orders"
 
+	"service-courier/internal/middleware/logging"
+	"service-courier/internal/middleware/metrics"
 	cursorRepository "service-courier/internal/repository/utils/cursor"
 	"service-courier/internal/repository/utils/transaction"
 	"service-courier/internal/usecase/courier"
@@ -28,10 +30,11 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 var infoLog = log.New(os.Stdout, "", log.LstdFlags)
@@ -52,9 +55,8 @@ func getIntervalFromEnv() time.Duration {
     return interval
 }
 
-const address = "localhost:50051"
-
 func main() {
+	address := os.Getenv("GRPC_ADRESS");
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		log.Fatalf("Failed to connect to gRPC server: %v", err)
@@ -72,6 +74,9 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+
+	logging.InitLogger()
+	defer logging.Logger.Sync()
 
 	transactionManager := transaction.NewManager(dbPool)
 	courierRepository := courierRepository.NewCourierRepository(transactionManager)
@@ -114,7 +119,8 @@ func resolvePort(cfg *config.Config) string {
 
 func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(middleware.Logger)
+	r.Use(metrics.PrometheusMiddleware)
+	r.Use(logging.LoggingMiddleware(logging.Logger))
 
 	r.Get("/ping", handlers.Ping)
 	r.Head("/healthcheck", handlers.HealthCheck)
@@ -132,6 +138,8 @@ func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHa
 		r.Post("/assign", delivery.AssignCourier)
 		r.Post("/unassign", delivery.UnassignCourier)
 	})
+
+	r.Handle("/metrics", promhttp.Handler())
 
 	return r
 }

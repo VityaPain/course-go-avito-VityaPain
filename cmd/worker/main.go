@@ -6,9 +6,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
-	"github.com/IBM/sarama"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -21,12 +19,14 @@ import (
 	orderChangedUC "service-courier/internal/usecase/order/changed"
 	cfg "service-courier/pkg/config"
 	"service-courier/pkg/db"
+	kfk "service-courier/pkg/kafka"
 	orderspb "service-courier/proto/orders"
 )
 
 const address = "localhost:50051"
 
 func main() {
+	// address := os.Getenv("GRPC_ADRESS");
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		log.Fatalf("Failed to connect to gRPC server: %v", err)
@@ -38,21 +38,8 @@ func main() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	config := sarama.NewConfig()
-	config.Version = sarama.V2_1_0_0
-	config.Consumer.Offsets.Initial = sarama.OffsetOldest
-	config.Consumer.Offsets.AutoCommit.Enable = true
-	config.Consumer.Offsets.AutoCommit.Interval = 1 * time.Second
-	broker := "localhost:9093"
-	groupID := "order-worker"
-	topic := "order.status.changed"
-
-	kafkaClient, err := sarama.NewConsumerGroup([]string{broker}, groupID, config)
-	if err != nil {
-		log.Fatalf("unable to create kafka consumer group: %v", err)
-	}
-	// topic := "order.status.changed"
-	// kafkaClient := kfk.CreateKafkaClient();
+	topic := os.Getenv("KAFKA_TOPIC")
+	kafkaClient := kfk.CreateKafkaClient();
 	defer kafkaClient.Close()
 
 	cfg := cfg.LoadConfig()

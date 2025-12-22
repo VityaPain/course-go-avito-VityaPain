@@ -70,7 +70,7 @@ func (c *CourierController) GetMany(w http.ResponseWriter, r *http.Request) {
 
 func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) {
 	var req model.CourierCreateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {	
 		http.Error(w, `{"error": "Invalid JSON"}`, http.StatusBadRequest)
 		return
 	}
