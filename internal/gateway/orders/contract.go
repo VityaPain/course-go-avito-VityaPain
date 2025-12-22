@@ -16,6 +16,6 @@ type OrderGateway interface {
 }
 
 type OrdersProvider interface {
-	GetOrders(ctx context.Context, from time.Time) ([]model.GetOrderModel, error)
+	GetOrders(ctx context.Context, from time.Time) ([]model.Order, error)
 	GetOrderById(ctx context.Context, id string) (model.Order, error)
 }

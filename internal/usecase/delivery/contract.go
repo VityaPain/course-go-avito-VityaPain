@@ -11,6 +11,7 @@ import (
 type deliveryRepository interface {
 	Assign(ctx context.Context, delivery *delivery.DeliveryDB) (*delivery.DeliveryDB, error)
 	Unassign(ctx context.Context, orderId string) (*delivery.UnassignCourierResponce, error)
+	GetOneById(ctx context.Context, orderId string) (*delivery.DeliveryDB, error)
 }
 
 type сourierRepository interface {

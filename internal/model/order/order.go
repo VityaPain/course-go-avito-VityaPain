@@ -14,40 +14,17 @@ const (
 	OrderStatusDeleted    OrderStatus = "deleted"
 	OrderStatusCreated    OrderStatus = "created"
 	OrderStatusUpdated    OrderStatus = "updated"
+	OrderStatusCompleted    OrderStatus = "completed"
 )
-
-type Item struct {
-	FoodID   string
-	Name     string
-	Quantity int
-	Price    int
-}
-
-type DeliveryAddress struct {
-	Street    string
-	House     string
-	Apartment string
-	Floor     string
-	Comment   string
-}
 
 type Order struct {
 	ID                string
-	UserID            string
-	OrderNumber       string
-	FIO               string
-	RestaurantID      string
-	Items             []Item
-	TotalPrice        int64
-	Address           DeliveryAddress
 	Status            OrderStatus
 	CreatedAt         time.Time
-	UpdatedAt         time.Time
-	EstimatedDelivery time.Time
-	IsDeleted         bool
 }
 
-type GetOrderModel struct {
-	ID        string
-	CreatedAt time.Time
+type OrderMessage struct {
+	OrderID   string    `json:"order_id"`
+	Status    OrderStatus    `json:"status"`
+	CreatedAt time.Time `json:"created_at"`
 }

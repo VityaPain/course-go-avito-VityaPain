@@ -50,6 +50,20 @@ func (mr *MockDeliveryUseCaseMockRecorder) AssignCourier(ctx, r interface{}) *go
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "AssignCourier", reflect.TypeOf((*MockDeliveryUseCase)(nil).AssignCourier), ctx, r)
 }
 
+// CompleteDelivery mocks base method.
+func (m *MockDeliveryUseCase) CompleteDelivery(ctx context.Context, req *delivery.DeliveryRequest) error {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "CompleteDelivery", ctx, req)
+	ret0, _ := ret[0].(error)
+	return ret0
+}
+
+// CompleteDelivery indicates an expected call of CompleteDelivery.
+func (mr *MockDeliveryUseCaseMockRecorder) CompleteDelivery(ctx, req interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "CompleteDelivery", reflect.TypeOf((*MockDeliveryUseCase)(nil).CompleteDelivery), ctx, req)
+}
+
 // UnassignCourier mocks base method.
 func (m *MockDeliveryUseCase) UnassignCourier(ctx context.Context, r *delivery.DeliveryRequest) (*delivery.UnassignCourierResponce, error) {
 	m.ctrl.T.Helper()

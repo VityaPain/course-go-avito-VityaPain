@@ -104,3 +104,23 @@ func (u *DeliveryUseCase) UnassignCourier(ctx context.Context, req *delivery.Del
 
 	return &res, nil
 }
+
+func (u *DeliveryUseCase) CompleteDelivery(ctx context.Context, req *delivery.DeliveryRequest) error {
+	err := u.tm.InTransaction(ctx, nil, func(dbContext context.Context) error {
+		dbRes, err := u.deliveryRepository.GetOneById(ctx, req.OrderId)
+
+		if err != nil {
+			return nil
+		}
+
+		err = u.courierRepository.UpdateStatus(dbContext, []int{dbRes.CourierId}, string(model.BusyStatus))
+
+		if err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	return err
+}

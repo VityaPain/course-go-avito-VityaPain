@@ -18,4 +18,5 @@ type CourierUseCase interface {
 type DeliveryUseCase interface {
 	AssignCourier(ctx context.Context, r *modelDelivery.DeliveryRequest) (*modelDelivery.Delivery, error)
 	UnassignCourier(ctx context.Context, r *modelDelivery.DeliveryRequest) (*modelDelivery.UnassignCourierResponce, error)
+		CompleteDelivery(ctx context.Context, r *modelDelivery.DeliveryRequest) error
 }

@@ -8,12 +8,15 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+
 	"service-courier/internal/gateway/orders"
 	"service-courier/internal/handlers"
 	courierHandlers "service-courier/internal/handlers/courier"
 	deliveryHandlers "service-courier/internal/handlers/delivery"
 	courierRepository "service-courier/internal/repository/courier"
 	deliveryRepository "service-courier/internal/repository/delivery"
+	orderspb "service-courier/proto/orders"
+
 	cursorRepository "service-courier/internal/repository/utils/cursor"
 	"service-courier/internal/repository/utils/transaction"
 	"service-courier/internal/usecase/courier"
@@ -23,8 +26,6 @@ import (
 	"service-courier/pkg/db"
 	"syscall"
 	"time"
-
-	orderspb "service-courier/proto/orders"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -51,7 +52,7 @@ func getIntervalFromEnv() time.Duration {
     return interval
 }
 
-const address = "localhost:50052"
+const address = "localhost:50051"
 
 func main() {
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
@@ -84,7 +85,7 @@ func main() {
 	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
 	cursorRepository := cursorRepository.NewCursorRepository(dbPool)
-	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5) * time.Second, "service-order")
+	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5) * time.Hour, "service-order")
 
 	go coursorUseCase.Run(ctx)
 

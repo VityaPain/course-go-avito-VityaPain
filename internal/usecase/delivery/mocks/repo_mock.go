@@ -52,6 +52,21 @@ func (mr *MockdeliveryRepositoryMockRecorder) Assign(ctx, delivery interface{}) 
 	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "Assign", reflect.TypeOf((*MockdeliveryRepository)(nil).Assign), ctx, delivery)
 }
 
+// GetOneById mocks base method.
+func (m *MockdeliveryRepository) GetOneById(ctx context.Context, orderId string) (*delivery.DeliveryDB, error) {
+	m.ctrl.T.Helper()
+	ret := m.ctrl.Call(m, "GetOneById", ctx, orderId)
+	ret0, _ := ret[0].(*delivery.DeliveryDB)
+	ret1, _ := ret[1].(error)
+	return ret0, ret1
+}
+
+// GetOneById indicates an expected call of GetOneById.
+func (mr *MockdeliveryRepositoryMockRecorder) GetOneById(ctx, orderId interface{}) *gomock.Call {
+	mr.mock.ctrl.T.Helper()
+	return mr.mock.ctrl.RecordCallWithMethodType(mr.mock, "GetOneById", reflect.TypeOf((*MockdeliveryRepository)(nil).GetOneById), ctx, orderId)
+}
+
 // Unassign mocks base method.
 func (m *MockdeliveryRepository) Unassign(ctx context.Context, orderId string) (*delivery.UnassignCourierResponce, error) {
 	m.ctrl.T.Helper()

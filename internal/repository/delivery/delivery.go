@@ -72,3 +72,28 @@ func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*del
 
 }
 
+func (r *DeliveryRepository) GetOneById(ctx context.Context, orderId string) (*delivery.DeliveryDB, error) {
+	var delivery delivery.DeliveryDB
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	err = conn.QueryRow(ctx, `
+		SELECT courier_id, order_id, assigned_at, deadline 
+		FROM delivery
+		WHERE order_id = $1
+	`, orderId).Scan(&delivery.ID, &delivery.CourierId, &delivery.OrderId, &delivery.AssignedAt, &delivery.DeliveryDeadline)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrDeliveryNotFound;
+		}
+
+		return nil, fmt.Errorf("database error: %w", err)
+	}
+
+	return &delivery, nil
+}
+
