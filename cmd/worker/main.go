@@ -2,11 +2,13 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log"
 	"os"
 	"os/signal"
 	"syscall"
 
+	"github.com/IBM/sarama"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
@@ -63,9 +65,14 @@ func main() {
 			if err != nil {
 				log.Printf("consume error: %v", err)
 			}
-
-			select {
-			case <-ctx.Done():
+			if err := kafkaClient.Consume(ctx, []string{topic}, orderChangeHandler); err != nil {
+				if errors.Is(err, sarama.ErrClosedConsumerGroup) {
+					return
+				}
+				log.Panicf("Error from consumer: %v", err)
+			}
+			
+			if ctx.Err() != nil {
 				return
 			}
 		}

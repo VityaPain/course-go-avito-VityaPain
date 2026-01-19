@@ -29,11 +29,14 @@ import (
 	"syscall"
 	"time"
 
+	httpMetrics "service-courier/internal/metrics"
+
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
@@ -119,7 +122,7 @@ func resolvePort(cfg *config.Config) string {
 
 func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(metrics.PrometheusMiddleware)
+	r.Use(metrics.Metrics(httpMetrics.NewHTTPMetrics(prometheus.DefaultRegisterer)))
 	r.Use(logging.LoggingMiddleware(logging.Logger))
 
 	r.Get("/ping", handlers.Ping)

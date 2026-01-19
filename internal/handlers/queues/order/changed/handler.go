@@ -40,7 +40,7 @@ func (h *Handler) ConsumeClaim(sess sarama.ConsumerGroupSession, claim sarama.Co
 		}
 
 		switch msg.Status {
-		case "created", "cancelled", "completed":
+		case model.OrderStatusCreated, model.OrderStatusCanceled, model.OrderStatusCompleted:
 			if err := h.usecase.ProccessOrder(ctx, model.Order{ID: msg.OrderID, Status: model.OrderStatus(msg.Status)}); err != nil {
 				log.Printf("order.changed handler: failed process order: %v", err)
 			}

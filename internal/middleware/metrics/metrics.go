@@ -8,33 +8,22 @@ import (
 	"github.com/prometheus/client_golang/prometheus"
 )
 
-var HTTPRequestDuration = prometheus.NewHistogramVec(
-	prometheus.HistogramOpts{
-		Name:    "http_requests_duration_seconds",
-		Help:    "Duration of HTTP requests in seconds",
-		Buckets: prometheus.DefBuckets,
-	},
-	[]string{"method", "path", "status"},
-)
 
+func Metrics(m *prometheus.HistogramVec) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			start := time.Now()
 
-func init() {
-	prometheus.MustRegister(HTTPRequestDuration)
-}
+			rw := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 
-func PrometheusMiddleware(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
+			next.ServeHTTP(rw, r)
 
-		rw := &responseWriter{ResponseWriter: w, statusCode: http.StatusOK}
+			duration := time.Since(start).Seconds()
+			statusCode := strconv.Itoa(rw.statusCode)
 
-		next.ServeHTTP(rw, r)
-
-		duration := time.Since(start).Seconds()
-		statusCode := strconv.Itoa(rw.statusCode)
-
-		HTTPRequestDuration.WithLabelValues(r.Method, r.URL.Path, statusCode).Observe(duration)
-	})
+			m.WithLabelValues(r.Method, r.URL.Path, statusCode).Observe(duration)
+		})
+	}
 }
 
 type responseWriter struct {
