@@ -11,8 +11,81 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql/data # Хранилище данных
     ports:
-      - "${POSTGRES_PORT}:5432" # Проброс порта: хост:контейнер (хост берем из .env)
+      - "5432:5432" # Проброс порта: хост:контейнер (хост берем из .env)
+    networks:
+      - infrastructure_default
+
+  grafana:
+    image: grafana/grafana
+    ports: ["3000:3000"]
+    volumes:
+      - "grafana-data:/var/lib/grafana"
+    networks:
+      - monitoring
+
+  prometheus:
+    image: prom/prometheus
+    ports: ["9090:9090"]
+    volumes:
+      - "./prometheus.yml:/etc/prometheus/prometheus.yml"
+      - "prometheus-data:/prometheus"
+    networks:
+      - monitoring
+      - infrastructure_default
+
+  service-courier:
+    build:
+      context: .
+      dockerfile: Dockerfile.service
+      args:
+        BINARY: service
+    environment:
+      PORT: 8090
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: mypassword
+      POSTGRES_DB: test_db
+      POSTGRES_PORT: 5432
+      ORDER_SERVICE_HOST: http://service-order:8080
+      COURIER_RELEASE_INTERVAL: 1s
+    ports:
+      - "8090:8090"
+    depends_on:
+      - postgres
+    networks:
+      - infrastructure_default
+      - monitoring
+
+  worker-courier:
+    build:
+      context: .
+      dockerfile: Dockerfile.worker
+      args:
+        BINARY: worker
+    environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_USER: myuser
+      POSTGRES_PASSWORD: mypassword
+      POSTGRES_DB: test_db
+      POSTGRES_PORT: 5432
+      ORDER_SERVICE_HOST: http://service-order:8080
+      KAFKA_BROKERS: kafka:9092
+      KAFKA_BROKER: kafka:9092
+      KAFKA_CONSUMER_GROUP_ID: order-worker
+      GRPC_ADRESS: localhost:50051
+      KAFKA_TOPIC: order.status.changed
+    depends_on:
+      - postgres
+    networks:
+      - infrastructure_default
 
 volumes:
-  pgdata: # Объявление Named Volume
+  pgdata:
+  prometheus-data:
+  grafana-data:
 
+networks:
+  infrastructure_default:
+    external: true
+  monitoring:
+    driver: bridge

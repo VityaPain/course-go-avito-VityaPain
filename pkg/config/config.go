@@ -22,14 +22,17 @@ type Config struct {
 }
 
 func LoadConfig() *Config {
-	err := godotenv.Load()
-	if err != nil {
-		log.Printf("No .env file found or error loading it: %s", err.Error())
+	if _, err := os.Stat(".env"); err == nil {
+		if err := godotenv.Load(); err != nil {
+			log.Printf("failed to load .env: %v", err)
+		}
+	} else {
+		log.Println(".env not found, using environment variables")
 	}
 
 	port := os.Getenv("PORT")
 	if port == "" {
-		port = "8080"
+		port = "8090"
 	}
 
 	dbPort := os.Getenv("POSTGRES_PORT")

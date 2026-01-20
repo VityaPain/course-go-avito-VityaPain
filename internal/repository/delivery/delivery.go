@@ -8,21 +8,26 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 
 type DeliveryRepository struct {
-	pool *pgxpool.Pool
+	transactionManager manager
 }
 
-func NewDeliveryRepository(pool *pgxpool.Pool) *DeliveryRepository {
-	return &DeliveryRepository{pool: pool}
+func NewDeliveryRepository(transactionManager manager) *DeliveryRepository {
+	return &DeliveryRepository{transactionManager: transactionManager}
 }
 
 func (r *DeliveryRepository) Assign(ctx context.Context, d *delivery.DeliveryDB) (*delivery.DeliveryDB, error) {
 	var delivery delivery.DeliveryDB
-	err := r.pool.QueryRow(ctx, `
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	err = conn.QueryRow(ctx, `
 		INSERT INTO delivery (courier_id, order_id, assigned_at, deadline)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id, courier_id, order_id, assigned_at, deadline
@@ -43,7 +48,13 @@ func (r *DeliveryRepository) Assign(ctx context.Context, d *delivery.DeliveryDB)
 
 func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*delivery.UnassignCourierResponce, error) {
 	var responce delivery.UnassignCourierResponce
-	err := r.pool.QueryRow(ctx, `
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	err = conn.QueryRow(ctx, `
 		DELETE FROM delivery
 		WHERE order_id = $1
 		RETURNING order_id, courier_id
@@ -59,5 +70,30 @@ func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*del
 
 	return &responce, nil
 
+}
+
+func (r *DeliveryRepository) GetOneById(ctx context.Context, orderId string) (*delivery.DeliveryDB, error) {
+	var delivery delivery.DeliveryDB
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	err = conn.QueryRow(ctx, `
+		SELECT courier_id, order_id, assigned_at, deadline 
+		FROM delivery
+		WHERE order_id = $1
+	`, orderId).Scan(&delivery.ID, &delivery.CourierId, &delivery.OrderId, &delivery.AssignedAt, &delivery.DeliveryDeadline)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrDeliveryNotFound;
+		}
+
+		return nil, fmt.Errorf("database error: %w", err)
+	}
+
+	return &delivery, nil
 }
 

@@ -8,22 +8,28 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/lib/pq"
 )
 
 
 type CourierRepository struct {
-	pool *pgxpool.Pool
+	transactionManager manager
 }
 
-func NewCourierRepository(pool *pgxpool.Pool) *CourierRepository {
-	return &CourierRepository{pool: pool}
+func NewCourierRepository(tm manager) *CourierRepository {
+	return &CourierRepository{transactionManager: tm}
 }
 
 // GetOneById возвращает одного курьера по его ID
 func (r *CourierRepository) GetOneById(ctx context.Context, id int) (*model.CourierDB, error) {
 	var courier model.CourierDB
-	err := r.pool.QueryRow(ctx, `
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return &model.CourierDB{}, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	err = conn.QueryRow(ctx, `
 		SELECT id, name, phone, status, transport_type
 		FROM couriers
 		WHERE id = $1
@@ -48,7 +54,12 @@ func (r *CourierRepository) GetOneById(ctx context.Context, id int) (*model.Cour
 
 // GetAll возвращает всех курьеров
 func (r *CourierRepository) GetAll(ctx context.Context) ([]model.CourierDB, error) {
-	rows, err := r.pool.Query(ctx, `
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return []model.CourierDB{}, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	rows, err := conn.Query(ctx, `
 		SELECT id, name, phone, status, transport_type
 		FROM couriers
 		ORDER BY id
@@ -91,7 +102,13 @@ func (r *CourierRepository) GetAll(ctx context.Context) ([]model.CourierDB, erro
 // Create создает нового курьера
 func (r *CourierRepository) Create(ctx context.Context, courier *model.CourierDB) (int, error) {
 	var id int
-	err := r.pool.QueryRow(ctx, `
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	err = conn.QueryRow(ctx, `
 		INSERT INTO couriers (name, phone, status, transport_type)
 		VALUES ($1, $2, $3, $4)
 		RETURNING id
@@ -108,9 +125,36 @@ func (r *CourierRepository) Create(ctx context.Context, courier *model.CourierDB
 	return id, nil
 }
 
+func (r *CourierRepository) UpdateStatus(ctx context.Context, courierIDs []int, status string) error {
+	if len(courierIDs) == 0 {
+		return nil
+	}
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	_, err = conn.Exec(ctx, `
+		UPDATE couriers
+		SET status = $1, updated_at = NOW()
+		WHERE id = ANY($2)
+	`, status, pq.Array(courierIDs))
+	if err != nil {
+		return fmt.Errorf("database error: %w", err)
+	}
+
+	return nil
+}
+
 // Update обновляет данные курьера
 func (r *CourierRepository) Update(ctx context.Context, courier *model.CourierDB) error {
-	result, err := r.pool.Exec(ctx, `
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	result, err := conn.Exec(ctx, `
 		UPDATE couriers
 		SET name = $1, phone = $2, status = $3, updated_at = NOW(), transport_type = $4
 		WHERE id = $5
@@ -132,7 +176,12 @@ func (r *CourierRepository) Update(ctx context.Context, courier *model.CourierDB
 
 // Delete удаляет данные курьера
 func (r *CourierRepository) Delete(ctx context.Context, id int) error {
-	result, err := r.pool.Exec(ctx, `
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	result, err := conn.Exec(ctx, `
 		DELETE FROM couriers 
 		WHERE id = $1
 	`, id)
@@ -150,7 +199,12 @@ func (r *CourierRepository) Delete(ctx context.Context, id int) error {
 
 // ReleaseExpired ставит курьера доступным, если дедлайн его заказа завершен
 func (r *CourierRepository) ReleaseExpired(ctx context.Context) error {
-    _, err := r.pool.Exec(ctx, `
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+    _, err = conn.Exec(ctx, `
 		UPDATE couriers c
 		SET status = 'available'
 		FROM (
@@ -171,7 +225,13 @@ func (r *CourierRepository) ReleaseExpired(ctx context.Context) error {
 // GetFree получает курьера, у которого меньше всего доставленных заказов
 func (r *CourierRepository) GetFree(ctx context.Context) (*model.CourierDB, error) {
 	var courier model.CourierDB
-	err := r.pool.QueryRow(ctx, `
+
+	conn, err := r.transactionManager.GetConn(ctx)
+	if err != nil {
+		return &model.CourierDB{}, fmt.Errorf("get conn from transaction manager: %w", err)
+	}
+
+	err = conn.QueryRow(ctx, `
 		SELECT c.id, c.name, c.phone, c.status, c.transport_type
 		FROM couriers c
 		LEFT JOIN delivery d

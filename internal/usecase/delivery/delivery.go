@@ -6,7 +6,6 @@ import (
 	model "service-courier/internal/model/courier"
 	"service-courier/internal/model/delivery"
 	repoCourier "service-courier/internal/repository/courier"
-	repoDelivery "service-courier/internal/repository/delivery"
 	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
 	"time"
 )
@@ -16,10 +15,11 @@ type TransportType string
 type DeliveryUseCase struct {
 	deliveryRepository deliveryRepository
 	courierRepository сourierRepository
+	tm txManager
 }
 
-func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository сourierRepository) *DeliveryUseCase {
-	return &DeliveryUseCase{deliveryRepository: deliveryRepository, courierRepository: courierRepository}
+func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository сourierRepository, tm txManager) *DeliveryUseCase {
+	return &DeliveryUseCase{deliveryRepository: deliveryRepository, courierRepository: courierRepository, tm: tm}
 }
 
 func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.Delivery, error) {
@@ -45,68 +45,82 @@ func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.Deliv
 		DeliveryDeadline: strategy.Deadline(),
 	}
 
-	res, err := u.deliveryRepository.Assign(ctx, deliveryDB)
+	// транзакция
+	err = u.tm.InTransaction(ctx, nil, func(dbContext context.Context) error {
+		_, err := u.deliveryRepository.Assign(ctx, deliveryDB)
 
-	if err != nil {
-		if errors.Is(err, repoDelivery.ErrOrderExists) {
-			return nil, ErrOrderExists
+		if err != nil {
+			return nil
 		}
-		return nil, err
-	}
 
+		err = u.courierRepository.UpdateStatus(dbContext, []int{courier.ID}, string(model.BusyStatus))
 
-	c := &model.CourierDB{
-		ID: courier.ID,
-		Name: courier.Name,
-		Phone: courier.Phone,
-		Status: "busy",
-		TransportType: courier.TransportType,
-	}
+		if err != nil {
+			return err
+		}
 
-	err = u.courierRepository.Update(ctx, c)
+		return nil
+	})
 
 	if err != nil {
 		return nil, err
 	}
 
 	d := &delivery.Delivery{
-		ID:               res.ID,
-		OrderId:          res.OrderId,
-		CourierId:        res.CourierId,
-		DeliveryDeadline: res.DeliveryDeadline,
-		TransportType:    c.TransportType,
+		ID:               deliveryDB.ID,
+		OrderId:          deliveryDB.OrderId,
+		CourierId:        deliveryDB.CourierId,
+		DeliveryDeadline: deliveryDB.DeliveryDeadline,
+		TransportType:    courier.TransportType,
 	}
 
 	return d, nil
 }
 
 func (u *DeliveryUseCase) UnassignCourier(ctx context.Context, req *delivery.DeliveryRequest) (*delivery.UnassignCourierResponce, error) {
-	res, err := u.deliveryRepository.Unassign(ctx, req.OrderId)
-
-	if err != nil {
-		if errors.Is(err, repoDelivery.ErrDeliveryNotFound) {
-			return nil, ErrDeliveryNotFound
+	var res delivery.UnassignCourierResponce
+	err := u.tm.InTransaction(ctx, nil, func(dbContext context.Context) error {
+		dbRes, dbErr := u.deliveryRepository.Unassign(dbContext, req.OrderId)
+		if dbErr != nil {
+			return dbErr
 		}
-		return nil, err
-	}
 
-	courier, err := u.courierRepository.GetOneById(ctx, res.CourierId)
+		res = delivery.UnassignCourierResponce{
+			CourierId: dbRes.CourierId,
+			OrderId: dbRes.OrderId,
+		}
+
+		dbErr = u.courierRepository.UpdateStatus(dbContext, []int{dbRes.CourierId}, string(model.AvailableStatus))
+		if dbErr != nil {
+			return dbErr
+		}
+
+		return nil
+	})
+
 	if err != nil {
 		return nil, err
 	}
 
-	c := &model.CourierDB{
-		ID: courier.ID,
-		Name: courier.Name,
-		Phone: courier.Phone,
-		Status: "available",
-		TransportType: courier.TransportType,
-	}
+	return &res, nil
+}
 
-	err = u.courierRepository.Update(ctx, c)
-	if err != nil {
-		return nil, err
-	}
+func (u *DeliveryUseCase) CompleteDelivery(ctx context.Context, req *delivery.DeliveryRequest) error {
+	err := u.tm.InTransaction(ctx, nil, func(dbContext context.Context) error {
+		dbRes, err := u.deliveryRepository.GetOneById(ctx, req.OrderId)
 
-	return res, nil
+		if err != nil {
+			return nil
+		}
+
+		err = u.courierRepository.UpdateStatus(dbContext, []int{dbRes.CourierId}, string(model.BusyStatus))
+
+		if err != nil {
+			return err
+		}
+
+		return nil
+	})
+
+	return err
 }

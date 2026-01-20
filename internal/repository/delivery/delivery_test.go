@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"service-courier/internal/model/delivery"
 	repository "service-courier/internal/repository/delivery"
+	"service-courier/internal/repository/utils/transaction"
 	"testing"
 	"time"
 
@@ -13,6 +14,16 @@ import (
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
+
+type testTransactionManager struct {
+	pool *pgxpool.Pool
+}
+
+func (m *testTransactionManager) GetConn(
+	ctx context.Context,
+) (transaction.Connection, error) {
+	return m.pool, nil
+}
 
 type DeliveryRepositorySuit struct {
 		suite.Suite
@@ -54,7 +65,12 @@ func (s *DeliveryRepositorySuit) SetupSuite() {
 	s.Require().NoError(err)
 
 	s.DB = pool
-	s.Repo = repository.NewDeliveryRepository(pool)
+
+	tm := &testTransactionManager{
+		pool: pool,
+	}
+
+	s.Repo = repository.NewDeliveryRepository(tm)
 
 	s.createTables()
 

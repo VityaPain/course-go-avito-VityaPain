@@ -8,21 +8,36 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+
+	"service-courier/internal/gateway/orders"
 	"service-courier/internal/handlers"
 	courierHandlers "service-courier/internal/handlers/courier"
 	deliveryHandlers "service-courier/internal/handlers/delivery"
 	courierRepository "service-courier/internal/repository/courier"
 	deliveryRepository "service-courier/internal/repository/delivery"
+	orderspb "service-courier/proto/orders"
+
+	"service-courier/internal/middleware/logging"
+	"service-courier/internal/middleware/metrics"
+	cursorRepository "service-courier/internal/repository/utils/cursor"
+	"service-courier/internal/repository/utils/transaction"
 	"service-courier/internal/usecase/courier"
+	"service-courier/internal/usecase/cursor"
 	"service-courier/internal/usecase/delivery"
 	"service-courier/pkg/config"
 	"service-courier/pkg/db"
 	"syscall"
 	"time"
 
+	httpMetrics "service-courier/internal/metrics"
+
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
 )
 
 var infoLog = log.New(os.Stdout, "", log.LstdFlags)
@@ -43,8 +58,16 @@ func getIntervalFromEnv() time.Duration {
     return interval
 }
 
-
 func main() {
+	address := os.Getenv("GRPC_ADRESS");
+	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		log.Fatalf("Failed to connect to gRPC server: %v", err)
+	}
+	defer conn.Close()
+	client := orderspb.NewOrdersServiceClient(conn)
+	orderGateway := orders.NewGateway(client)
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -55,16 +78,24 @@ func main() {
 		log.Fatal(err)
 	}
 
-	courierRepository := courierRepository.NewCourierRepository(dbPool)
+	logging.InitLogger()
+	defer logging.Logger.Sync()
+
+	transactionManager := transaction.NewManager(dbPool)
+	courierRepository := courierRepository.NewCourierRepository(transactionManager)
 	courierUseCase := courier.NewCourierUseCase(courierRepository)
 	courier := courierHandlers.NewCourierController(courierUseCase)
 
 	go courierUseCase.StartAutoReleaseExpired(ctx, getIntervalFromEnv())
 
-	deliveryRepository := deliveryRepository.NewDeliveryRepository(dbPool)
-	deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository)
+	deliveryRepository := deliveryRepository.NewDeliveryRepository(transactionManager)
+	deliveryUseCase := delivery.NewDeliveryUseCase(deliveryRepository, courierRepository, transactionManager)
 	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
+	cursorRepository := cursorRepository.NewCursorRepository(dbPool)
+	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5) * time.Hour, "service-order")
+
+	go coursorUseCase.Run(ctx)
 
 	srv := &http.Server{
 		Addr:    ":" + resolvePort(cfg),
@@ -91,7 +122,8 @@ func resolvePort(cfg *config.Config) string {
 
 func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController) *chi.Mux {
 	r := chi.NewRouter()
-	r.Use(middleware.Logger)
+	r.Use(metrics.Metrics(httpMetrics.NewHTTPMetrics(prometheus.DefaultRegisterer)))
+	r.Use(logging.LoggingMiddleware(logging.Logger))
 
 	r.Get("/ping", handlers.Ping)
 	r.Head("/healthcheck", handlers.HealthCheck)
@@ -109,6 +141,8 @@ func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHa
 		r.Post("/assign", delivery.AssignCourier)
 		r.Post("/unassign", delivery.UnassignCourier)
 	})
+
+	r.Handle("/metrics", promhttp.Handler())
 
 	return r
 }
