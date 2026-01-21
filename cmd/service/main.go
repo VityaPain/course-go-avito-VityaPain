@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 
 	"service-courier/internal/gateway/orders"
 	"service-courier/internal/handlers"
@@ -19,6 +20,7 @@ import (
 
 	"service-courier/internal/middleware/logging"
 	"service-courier/internal/middleware/metrics"
+	ratelimiter "service-courier/internal/middleware/rate_limiter"
 	cursorRepository "service-courier/internal/repository/utils/cursor"
 	"service-courier/internal/repository/utils/transaction"
 	"service-courier/internal/usecase/courier"
@@ -121,9 +123,25 @@ func resolvePort(cfg *config.Config) string {
 }
 
 func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController) *chi.Mux {
+	capacity, err := strconv.Atoi(os.Getenv("RATE_LIMIT_CAPACITY"))
+	if err != nil {
+		capacity = 10
+	}
+	refillRate, err := strconv.Atoi(os.Getenv("RATE_LIMIT_REFILL_RATE"))
+	if err != nil {
+		refillRate = 5
+	}
+	limiter := ratelimiter.NewTokenBucket(
+		capacity,
+		refillRate,
+	)
+	rateLimitCounter := httpMetrics.NewRateLimitCounter(prometheus.DefaultRegisterer)
+
 	r := chi.NewRouter()
+
 	r.Use(metrics.Metrics(httpMetrics.NewHTTPMetrics(prometheus.DefaultRegisterer)))
 	r.Use(logging.LoggingMiddleware(logging.Logger))
+	r.Use(ratelimiter.RateLimitMiddleware(limiter, rateLimitCounter))
 
 	r.Get("/ping", handlers.Ping)
 	r.Head("/healthcheck", handlers.HealthCheck)
