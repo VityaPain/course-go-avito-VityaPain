@@ -9,18 +9,26 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/prometheus/client_golang/prometheus"
+	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 
 	"service-courier/internal/gateway/orders"
 	"service-courier/internal/handlers"
 	courierHandlers "service-courier/internal/handlers/courier"
 	deliveryHandlers "service-courier/internal/handlers/delivery"
-	courierRepository "service-courier/internal/repository/courier"
-	deliveryRepository "service-courier/internal/repository/delivery"
-	orderspb "service-courier/proto/orders"
-
+	httpMetrics "service-courier/internal/metrics"
 	"service-courier/internal/middleware/logging"
 	"service-courier/internal/middleware/metrics"
 	ratelimiter "service-courier/internal/middleware/rate_limiter"
+	courierRepository "service-courier/internal/repository/courier"
+	deliveryRepository "service-courier/internal/repository/delivery"
 	cursorRepository "service-courier/internal/repository/utils/cursor"
 	"service-courier/internal/repository/utils/transaction"
 	"service-courier/internal/usecase/courier"
@@ -28,45 +36,39 @@ import (
 	"service-courier/internal/usecase/delivery"
 	"service-courier/pkg/config"
 	"service-courier/pkg/db"
-	"syscall"
-	"time"
-
-	httpMetrics "service-courier/internal/metrics"
-
-	"github.com/go-chi/chi/v5"
-	"github.com/jackc/pgx/v5/pgxpool"
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/credentials/insecure"
-
-	"github.com/prometheus/client_golang/prometheus"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
+	orderspb "service-courier/proto/orders"
 )
 
 var infoLog = log.New(os.Stdout, "", log.LstdFlags)
 
 func getIntervalFromEnv() time.Duration {
-    intervalStr := os.Getenv("COURIER_RELEASE_INTERVAL")
-    if intervalStr == "" {
-        log.Println("COURIER_RELEASE_INTERVAL not set, using default 10s")
-        return 10 * time.Second
-    }
+	intervalStr := os.Getenv("COURIER_RELEASE_INTERVAL")
+	if intervalStr == "" {
+		log.Println("COURIER_RELEASE_INTERVAL not set, using default 10s")
+		return 10 * time.Second
+	}
 
-    interval, err := time.ParseDuration(intervalStr)
-    if err != nil {
-        log.Printf("invalid COURIER_RELEASE_INTERVAL '%s', using default 10s", intervalStr)
-        return 10 * time.Second
-    }
+	interval, err := time.ParseDuration(intervalStr)
+	if err != nil {
+		log.Printf("invalid COURIER_RELEASE_INTERVAL '%s', using default 10s", intervalStr)
+		return 10 * time.Second
+	}
 
-    return interval
+	return interval
 }
 
 func main() {
-	address := os.Getenv("GRPC_ADRESS");
+	address := os.Getenv("GRPC_ADRESS")
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
 		log.Fatalf("Failed to connect to gRPC server: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			log.Printf("Failed to close gRPC connection: %v", err)
+		}
+	}()
+
 	client := orderspb.NewOrdersServiceClient(conn)
 	orderGateway := orders.NewGateway(client)
 
@@ -81,7 +83,11 @@ func main() {
 	}
 
 	logging.InitLogger()
-	defer logging.Logger.Sync()
+	defer func() {
+		if err := logging.Logger.Sync(); err != nil {
+			log.Printf("Failed to sync logger: %v", err)
+		}
+	}()
 
 	transactionManager := transaction.NewManager(dbPool)
 	courierRepository := courierRepository.NewCourierRepository(transactionManager)
@@ -95,9 +101,13 @@ func main() {
 	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
 	cursorRepository := cursorRepository.NewCursorRepository(dbPool)
-	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5) * time.Hour, "service-order")
+	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5)*time.Hour, "service-order")
 
-	go coursorUseCase.Run(ctx)
+	go func() {
+		if err := coursorUseCase.Run(ctx); err != nil {
+			log.Printf("Cursor use case failed: %v", err)
+		}
+	}()
 
 	srv := &http.Server{
 		Addr:    ":" + resolvePort(cfg),
@@ -106,7 +116,7 @@ func main() {
 
 	go gracefulShutdown(srv, dbPool)
 
-    infoLog.Printf("Server started on %s\n", srv.Addr)
+	infoLog.Printf("Server started on %s\n", srv.Addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("Server start error: %v\n", err)
 	}

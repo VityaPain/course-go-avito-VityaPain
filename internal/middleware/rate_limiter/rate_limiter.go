@@ -12,8 +12,7 @@ func RateLimitMiddleware(limiter *TokenBucket, rateLimitCounter prometheus.Count
 			if !limiter.Allow() {
 				rateLimitCounter.Inc()
 
-				w.WriteHeader(http.StatusTooManyRequests)
-				w.Write([]byte("Rate limit exceeded"))
+				http.Error(w, "Rate limit exceeded", http.StatusTooManyRequests)
 				return
 			}
 

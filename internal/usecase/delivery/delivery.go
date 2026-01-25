@@ -3,19 +3,20 @@ package delivery
 import (
 	"context"
 	"errors"
+	"time"
+
 	model "service-courier/internal/model/courier"
 	"service-courier/internal/model/delivery"
 	repoCourier "service-courier/internal/repository/courier"
 	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
-	"time"
 )
 
 type TransportType string
 
 type DeliveryUseCase struct {
 	deliveryRepository deliveryRepository
-	courierRepository сourierRepository
-	tm txManager
+	courierRepository  сourierRepository
+	tm                 txManager
 }
 
 func NewDeliveryUseCase(deliveryRepository deliveryRepository, courierRepository сourierRepository, tm txManager) *DeliveryUseCase {
@@ -29,7 +30,7 @@ func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.Deliv
 		if errors.Is(err, repoCourier.ErrFreeCourierNotFound) {
 			return nil, ErrFreeCourierNotFound
 		}
-		return nil, err	
+		return nil, err
 	}
 
 	factory := deliverytimefactory.NewDeliveryTimeFactory()
@@ -37,7 +38,7 @@ func (u *DeliveryUseCase) AssignCourier(ctx context.Context, req *delivery.Deliv
 	if err != nil {
 		return nil, err
 	}
-	
+
 	deliveryDB := &delivery.DeliveryDB{
 		OrderId:          req.OrderId,
 		CourierId:        courier.ID,
@@ -87,7 +88,7 @@ func (u *DeliveryUseCase) UnassignCourier(ctx context.Context, req *delivery.Del
 
 		res = delivery.UnassignCourierResponce{
 			CourierId: dbRes.CourierId,
-			OrderId: dbRes.OrderId,
+			OrderId:   dbRes.OrderId,
 		}
 
 		dbErr = u.courierRepository.UpdateStatus(dbContext, []int{dbRes.CourierId}, string(model.AvailableStatus))

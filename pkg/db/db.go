@@ -4,11 +4,12 @@ import (
 	"context"
 	"fmt"
 	"log"
-	"service-courier/pkg/config"
 	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	"service-courier/pkg/config"
 )
 
 const DEFAULT_DB_PORT = 5432

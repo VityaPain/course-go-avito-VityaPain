@@ -4,13 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	model "service-courier/internal/model/courier"
 	"strings"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/lib/pq"
-)
 
+	model "service-courier/internal/model/courier"
+)
 
 type CourierRepository struct {
 	transactionManager manager
@@ -43,7 +43,7 @@ func (r *CourierRepository) GetOneById(ctx context.Context, id int) (*model.Cour
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrCourierNotFound;
+			return nil, ErrCourierNotFound
 		}
 
 		return nil, fmt.Errorf("database error: %w", err)
@@ -204,7 +204,7 @@ func (r *CourierRepository) ReleaseExpired(ctx context.Context) error {
 		return fmt.Errorf("get conn from transaction manager: %w", err)
 	}
 
-    _, err = conn.Exec(ctx, `
+	_, err = conn.Exec(ctx, `
 		UPDATE couriers c
 		SET status = 'available'
 		FROM (
@@ -219,7 +219,7 @@ func (r *CourierRepository) ReleaseExpired(ctx context.Context) error {
 		AND c.status = 'busy';
     `)
 
-    return err
+	return err
 }
 
 // GetFree получает курьера, у которого меньше всего доставленных заказов
@@ -251,7 +251,7 @@ func (r *CourierRepository) GetFree(ctx context.Context) (*model.CourierDB, erro
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrFreeCourierNotFound;
+			return nil, ErrFreeCourierNotFound
 		}
 		return nil, fmt.Errorf("database error: %w", err)
 	}

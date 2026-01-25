@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"service-courier/internal/model/delivery"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-)
 
+	"service-courier/internal/model/delivery"
+)
 
 type DeliveryRepository struct {
 	transactionManager manager
@@ -60,7 +60,6 @@ func (r *DeliveryRepository) Unassign(ctx context.Context, orderId string) (*del
 		RETURNING order_id, courier_id
 	`, orderId).Scan(&responce.OrderId, &responce.CourierId)
 
-	
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrDeliveryNotFound
@@ -88,7 +87,7 @@ func (r *DeliveryRepository) GetOneById(ctx context.Context, orderId string) (*d
 
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, ErrDeliveryNotFound;
+			return nil, ErrDeliveryNotFound
 		}
 
 		return nil, fmt.Errorf("database error: %w", err)
@@ -96,4 +95,3 @@ func (r *DeliveryRepository) GetOneById(ctx context.Context, orderId string) (*d
 
 	return &delivery, nil
 }
-

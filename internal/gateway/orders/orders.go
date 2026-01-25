@@ -4,16 +4,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"service-courier/internal/metrics"
-	model "service-courier/internal/model/order"
-	orderspb "service-courier/proto/orders"
 	"time"
 
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/timestamppb"
-)
 
+	"service-courier/internal/metrics"
+	model "service-courier/internal/model/order"
+	orderspb "service-courier/proto/orders"
+)
 
 type Gateway struct {
 	client OrderGateway
@@ -77,15 +77,15 @@ func mapOrders(orders []*orderspb.Order) []model.Order {
 		}
 
 		items = append(items, model.Order{
-			ID: item.Id,
+			ID:        item.Id,
 			CreatedAt: item.CreatedAt.AsTime(),
-			Status: model.OrderStatus(item.Status),
+			Status:    model.OrderStatus(item.Status),
 		})
 	}
 
 	return items
 }
- 
+
 // retry реализует повтор запроса с экспоненциальной задержкой
 func retry(ctx context.Context, maxAttemps int, baseDelay time.Duration, f func() error) error {
 	var lastError error
@@ -98,7 +98,7 @@ func retry(ctx context.Context, maxAttemps int, baseDelay time.Duration, f func(
 				return err
 			}
 
-			if i == maxAttemps - 1 {
+			if i == maxAttemps-1 {
 				break
 			}
 

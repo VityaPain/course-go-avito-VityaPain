@@ -33,19 +33,27 @@ func main() {
 	if err != nil {
 		log.Fatalf("Failed to connect to gRPC server: %v", err)
 	}
-	defer conn.Close()
+	defer func() {
+		if err := conn.Close(); err != nil {
+			log.Printf("Failed to close gRPC connection: %v", err)
+		}
+	}()
 	client := orderspb.NewOrdersServiceClient(conn)
 	orderGateway := orders.NewGateway(client)
-	
+
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
 	topic := os.Getenv("KAFKA_TOPIC")
-	kafkaClient := kfk.CreateKafkaClient();
-	defer kafkaClient.Close()
+	kafkaClient := kfk.CreateKafkaClient()
+	defer func() {
+		if err := kafkaClient.Close(); err != nil {
+			log.Printf("Failed to close Kafka client: %v", err)
+		}
+	}()
 
 	cfg := cfg.LoadConfig()
-	
+
 	dbPool, err := db.NewDBPool(cfg)
 	if err != nil {
 		log.Fatal(err)
@@ -71,7 +79,7 @@ func main() {
 				}
 				log.Panicf("Error from consumer: %v", err)
 			}
-			
+
 			if ctx.Err() != nil {
 				return
 			}
@@ -89,13 +97,8 @@ func waitGracefulShutdown(cancel context.CancelFunc) {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, syscall.SIGINT, syscall.SIGTERM)
 
-	var signal string
-	select {
-	case sig := <-sigChan:
-		signal = sig.String()
-	}
-
+	sig := <-sigChan
 	cancel()
 
-	log.Printf("Shutdown signal (%s)", signal)
+	log.Printf("Shutdown signal (%s)", sig.String())
 }

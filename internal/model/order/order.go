@@ -14,17 +14,17 @@ const (
 	OrderStatusDeleted    OrderStatus = "deleted"
 	OrderStatusCreated    OrderStatus = "created"
 	OrderStatusUpdated    OrderStatus = "updated"
-	OrderStatusCompleted    OrderStatus = "completed"
+	OrderStatusCompleted  OrderStatus = "completed"
 )
 
 type Order struct {
-	ID                string
-	Status            OrderStatus
-	CreatedAt         time.Time
+	ID        string
+	Status    OrderStatus
+	CreatedAt time.Time
 }
 
 type OrderMessage struct {
-	OrderID   string    `json:"order_id"`
-	Status    OrderStatus    `json:"status"`
-	CreatedAt time.Time `json:"created_at"`
+	OrderID   string      `json:"order_id"`
+	Status    OrderStatus `json:"status"`
+	CreatedAt time.Time   `json:"created_at"`
 }

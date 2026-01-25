@@ -3,15 +3,16 @@ package delivery_test
 import (
 	"context"
 	"errors"
-	model "service-courier/internal/model/courier"
-	"service-courier/internal/model/delivery"
-	ucDelivery "service-courier/internal/usecase/delivery"
-	"service-courier/internal/usecase/delivery/mocks"
 	"testing"
 	"time"
 
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+
+	model "service-courier/internal/model/courier"
+	"service-courier/internal/model/delivery"
+	ucDelivery "service-courier/internal/usecase/delivery"
+	"service-courier/internal/usecase/delivery/mocks"
 )
 
 var courier1 = &model.CourierDB{

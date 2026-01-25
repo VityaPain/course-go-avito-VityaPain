@@ -3,20 +3,19 @@ package delivery_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"service-courier/internal/handlers/delivery"
-	mock_uc "service-courier/internal/handlers/delivery/mocks"
-	model "service-courier/internal/model/delivery"
-	uc "service-courier/internal/usecase/delivery"
-	"time"
-
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
-)
 
+	"service-courier/internal/handlers/delivery"
+	mock_uc "service-courier/internal/handlers/delivery/mocks"
+	model "service-courier/internal/model/delivery"
+	uc "service-courier/internal/usecase/delivery"
+)
 
 func TestAssignCourier_Success(t *testing.T) {
 	ctrl := gomock.NewController(t)
@@ -30,9 +29,9 @@ func TestAssignCourier_Success(t *testing.T) {
 	}
 	deadline, _ := time.Parse(time.RFC3339, "2025-12-01T12:00:00Z")
 	respModel := &model.Delivery{
-		CourierId:       10,
-		OrderId:         "ORDER123",
-		TransportType:   model.TransportCar,
+		CourierId:        10,
+		OrderId:          "ORDER123",
+		TransportType:    model.TransportCar,
 		DeliveryDeadline: deadline,
 	}
 	mockUC.EXPECT().AssignCourier(gomock.Any(), reqModel).Return(respModel, nil)

@@ -1,11 +1,12 @@
 package deliverytimefactory_test
 
 import (
-	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
+
+	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
 )
 
 func TestOnFootStrategy_Deadline(t *testing.T) {

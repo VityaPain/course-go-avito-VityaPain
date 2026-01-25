@@ -30,10 +30,10 @@ func (u *CourierUseCase) GetCourier(ctx context.Context, id int) (*model.Courier
 	}
 
 	courier := &model.Courier{
-		ID: courierDB.ID,
-		Name: courierDB.Name,
-		Phone: courierDB.Phone,
-		Status: courierDB.Status,
+		ID:            courierDB.ID,
+		Name:          courierDB.Name,
+		Phone:         courierDB.Phone,
+		Status:        courierDB.Status,
 		TransportType: courierDB.TransportType,
 	}
 
@@ -47,14 +47,13 @@ func (u *CourierUseCase) GetCouriers(ctx context.Context) ([]model.Courier, erro
 		return nil, err
 	}
 
-
 	var couriers []model.Courier
 	for _, courierDB := range couriersDB {
 		courier := model.Courier{
-			ID: courierDB.ID,
-			Name: courierDB.Name,
-			Phone: courierDB.Phone,
-			Status: courierDB.Status,
+			ID:            courierDB.ID,
+			Name:          courierDB.Name,
+			Phone:         courierDB.Phone,
+			Status:        courierDB.Status,
 			TransportType: courierDB.TransportType,
 		}
 		couriers = append(couriers, courier)
@@ -70,9 +69,9 @@ func (u *CourierUseCase) GetCouriers(ctx context.Context) ([]model.Courier, erro
 // CreateCourier создает нового курьера
 func (u *CourierUseCase) CreateCourier(ctx context.Context, req *model.CourierCreateRequest) (int, error) {
 	profileDB := &model.CourierDB{
-		Name: req.Name,
-		Phone: req.Phone,
-		Status: req.Status,
+		Name:          req.Name,
+		Phone:         req.Phone,
+		Status:        req.Status,
 		TransportType: req.TransportType,
 	}
 	id, err := u.repository.Create(ctx, profileDB)
@@ -90,10 +89,10 @@ func (u *CourierUseCase) CreateCourier(ctx context.Context, req *model.CourierCr
 // UpdateCourier обновляет данные курьера
 func (u *CourierUseCase) UpdateCourier(ctx context.Context, req *model.CourierUpdateRequest) error {
 	c := &model.CourierDB{
-		ID: req.ID,
-		Name: req.Name,
-		Phone: req.Phone,
-		Status: req.Status,
+		ID:            req.ID,
+		Name:          req.Name,
+		Phone:         req.Phone,
+		Status:        req.Status,
 		TransportType: req.TransportType,
 	}
 
@@ -101,12 +100,12 @@ func (u *CourierUseCase) UpdateCourier(ctx context.Context, req *model.CourierUp
 
 	if err != nil {
 		switch {
-			case errors.Is(err, courier.ErrCourierNotFound):
-				return ErrCourierNotFound
-			case errors.Is(err, courier.ErrPhoneExists):
-				return ErrPhoneExists
-			default:
-				return err
+		case errors.Is(err, courier.ErrCourierNotFound):
+			return ErrCourierNotFound
+		case errors.Is(err, courier.ErrPhoneExists):
+			return ErrPhoneExists
+		default:
+			return err
 		}
 	}
 

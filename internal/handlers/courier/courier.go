@@ -4,12 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
-	model "service-courier/internal/model/courier"
-	constantsDelivery "service-courier/internal/model/delivery"
-	"service-courier/internal/usecase/courier"
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
+
+	model "service-courier/internal/model/courier"
+	constantsDelivery "service-courier/internal/model/delivery"
+	"service-courier/internal/usecase/courier"
 )
 
 type CourierController struct {
@@ -42,17 +43,20 @@ func (c *CourierController) Get(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		switch err {
-			case courier.ErrCourierNotFound:
-				http.Error(w, `{"error": "Courier not found"}`, http.StatusNotFound)
-			default:
-				http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)
-			}
+		case courier.ErrCourierNotFound:
+			http.Error(w, `{"error": "Courier not found"}`, http.StatusNotFound)
+		default:
+			http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)
+		}
 		return
 	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(courierModel)
+	if err := json.NewEncoder(w).Encode(courierModel); err != nil {
+		http.Error(w, `{"error": "Failed to encode response"}`, http.StatusInternalServerError)
+		return
+	}
 }
 
 // GetMany обработчик получения всех курьеров
@@ -65,16 +69,19 @@ func (c *CourierController) GetMany(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(couriers)
+	if err := json.NewEncoder(w).Encode(couriers); err != nil {
+		http.Error(w, `{"error": "Failed to encode response"}`, http.StatusInternalServerError)
+		return
+	}
 }
 
 func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) {
 	var req model.CourierCreateRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {	
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, `{"error": "Invalid JSON"}`, http.StatusBadRequest)
 		return
 	}
-	
+
 	if req.Name == "" || req.Phone == "" {
 		http.Error(w, `{"error": "Missing required fields"}`, http.StatusBadRequest)
 		return
@@ -97,11 +104,11 @@ func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		switch err {
-			case courier.ErrPhoneExists:
-				http.Error(w, `{"error": "Courier with this phone already exists"}`, http.StatusConflict)
-			default:
-				http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)
-			}
+		case courier.ErrPhoneExists:
+			http.Error(w, `{"error": "Courier with this phone already exists"}`, http.StatusConflict)
+		default:
+			http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)
+		}
 		return
 	}
 
@@ -112,7 +119,10 @@ func (c *CourierController) Create(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(response)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		http.Error(w, `{"error": "Failed to encode response"}`, http.StatusInternalServerError)
+		return
+	}
 }
 
 // Update обработчик обновления данных курьера
@@ -135,15 +145,14 @@ func (c *CourierController) Update(w http.ResponseWriter, r *http.Request) {
 
 	err := c.useCase.UpdateCourier(r.Context(), &req)
 
-
 	if err != nil {
 		switch err {
-			case courier.ErrCourierNotFound:
-				http.Error(w, `{"error": "Courier not found"}`, http.StatusNotFound)
-			case courier.ErrPhoneExists:
-				http.Error(w, `{"error": "Courier with this phone already exists"}`, http.StatusConflict)
-			default:
-				http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)
+		case courier.ErrCourierNotFound:
+			http.Error(w, `{"error": "Courier not found"}`, http.StatusNotFound)
+		case courier.ErrPhoneExists:
+			http.Error(w, `{"error": "Courier with this phone already exists"}`, http.StatusConflict)
+		default:
+			http.Error(w, `{"error": "Database error"}`, http.StatusInternalServerError)
 		}
 		return
 	}
@@ -154,7 +163,10 @@ func (c *CourierController) Update(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		http.Error(w, `{"error": "Failed to encode response"}`, http.StatusInternalServerError)
+		return
+	}
 }
 
 // Delete обработчик удаления курьера
@@ -184,5 +196,8 @@ func (c *CourierController) Delete(w http.ResponseWriter, r *http.Request) {
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	json.NewEncoder(w).Encode(response)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		http.Error(w, `{"error": "Failed to encode response"}`, http.StatusInternalServerError)
+		return
+	}
 }

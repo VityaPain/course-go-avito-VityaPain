@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"log"
 
-	model "service-courier/internal/model/transaction"
-
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+
+	model "service-courier/internal/model/transaction"
 )
 
 type manager struct {
@@ -17,7 +17,7 @@ type manager struct {
 }
 
 type txKey struct{}
-type txRequiredKey struct {}
+type txRequiredKey struct{}
 
 func NewManager(pool *pgxpool.Pool) *manager {
 	return &manager{pool: pool}

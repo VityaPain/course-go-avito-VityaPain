@@ -2,16 +2,16 @@ package courier_test
 
 import (
 	"context"
-	model "service-courier/internal/model/courier"
-	constants "service-courier/internal/model/delivery"
-	"service-courier/internal/repository/courier"
-	"service-courier/internal/usecase/courier/mocks"
 	"testing"
-
-	uc "service-courier/internal/usecase/courier"
 
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+
+	model "service-courier/internal/model/courier"
+	constants "service-courier/internal/model/delivery"
+	"service-courier/internal/repository/courier"
+	uc "service-courier/internal/usecase/courier"
+	"service-courier/internal/usecase/courier/mocks"
 )
 
 var (

@@ -3,6 +3,7 @@ package changed
 import (
 	"context"
 	"fmt"
+
 	orderGateway "service-courier/internal/gateway/orders"
 	handler "service-courier/internal/handlers/delivery"
 	model "service-courier/internal/model/order"
@@ -11,20 +12,19 @@ import (
 
 type Usecase struct {
 	deliveryUseCase handler.DeliveryUseCase
-	orderGateway orderGateway.OrdersProvider
-
+	orderGateway    orderGateway.OrdersProvider
 }
 
 func NewUsecase(uc handler.DeliveryUseCase, o orderGateway.OrdersProvider) *Usecase {
 	return &Usecase{
 		deliveryUseCase: uc,
-		orderGateway: o,
+		orderGateway:    o,
 	}
 }
 
 func (u *Usecase) ProccessOrder(ctx context.Context, order model.Order) error {
 	var o, err = u.getOrderFromGateway(ctx, order.ID)
-	
+
 	if err != nil {
 		return err
 	}

@@ -2,10 +2,10 @@ package handlers
 
 import (
 	"context"
+
 	modelCourier "service-courier/internal/model/courier"
 	modelDelivery "service-courier/internal/model/delivery"
 )
-
 
 type CourierUseCase interface {
 	GetCourier(ctx context.Context, id int) (*modelCourier.Courier, error)
@@ -18,5 +18,5 @@ type CourierUseCase interface {
 type DeliveryUseCase interface {
 	AssignCourier(ctx context.Context, r *modelDelivery.DeliveryRequest) (*modelDelivery.Delivery, error)
 	UnassignCourier(ctx context.Context, r *modelDelivery.DeliveryRequest) (*modelDelivery.UnassignCourierResponce, error)
-		CompleteDelivery(ctx context.Context, r *modelDelivery.DeliveryRequest) error
+	CompleteDelivery(ctx context.Context, r *modelDelivery.DeliveryRequest) error
 }

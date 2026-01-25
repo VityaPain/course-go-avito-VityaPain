@@ -3,9 +3,9 @@ package courier
 
 import (
 	"context"
+
 	modelCourier "service-courier/internal/model/courier"
 )
-
 
 type CourierUseCase interface {
 	GetCourier(ctx context.Context, id int) (*modelCourier.Courier, error)

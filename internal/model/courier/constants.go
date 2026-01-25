@@ -2,5 +2,5 @@ package model
 
 var (
 	AvailableStatus = "available"
-	BusyStatus = "busy"
+	BusyStatus      = "busy"
 )

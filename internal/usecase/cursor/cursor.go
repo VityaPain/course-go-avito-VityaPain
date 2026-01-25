@@ -4,20 +4,21 @@ import (
 	"context"
 	"fmt"
 	"log"
-	orderGateway "service-courier/internal/gateway/orders"
-	delivery "service-courier/internal/handlers/delivery"
-	deliveryModel "service-courier/internal/model/delivery"
 	"time"
 
 	"go.uber.org/zap"
+
+	orderGateway "service-courier/internal/gateway/orders"
+	delivery "service-courier/internal/handlers/delivery"
+	deliveryModel "service-courier/internal/model/delivery"
 )
 
 type CursorWorker struct {
 	cursorRepository CursorRepository
-	orderGateway orderGateway.OrdersProvider
-	delivery delivery.DeliveryUseCase
-	interval time.Duration
-	cursorName string
+	orderGateway     orderGateway.OrdersProvider
+	delivery         delivery.DeliveryUseCase
+	interval         time.Duration
+	cursorName       string
 
 	logger *zap.Logger
 }
@@ -25,10 +26,10 @@ type CursorWorker struct {
 func NewCursorUseCase(c CursorRepository, o orderGateway.OrdersProvider, d delivery.DeliveryUseCase, i time.Duration, cn string) *CursorWorker {
 	return &CursorWorker{
 		cursorRepository: c,
-		orderGateway: o,
-		delivery: d,
-		interval: i,
-		cursorName: cn,
+		orderGateway:     o,
+		delivery:         d,
+		interval:         i,
+		cursorName:       cn,
 	}
 }
 
@@ -44,7 +45,7 @@ func (w *CursorWorker) Run(ctx context.Context) error {
 
 	for {
 		select {
-		case <- ticker.C:
+		case <-ticker.C:
 			orders, err := w.orderGateway.GetOrders(ctx, cursor)
 			if err != nil {
 				continue
@@ -60,17 +61,17 @@ func (w *CursorWorker) Run(ctx context.Context) error {
 				}
 
 				if order.CreatedAt.After(cursor) {
-                    maxCursor = order.CreatedAt
-                }
+					maxCursor = order.CreatedAt
+				}
 			}
 
 			if maxCursor.After(cursor) {
-                if err := w.cursorRepository.Save(ctx, w.cursorName, maxCursor); err != nil {
+				if err := w.cursorRepository.Save(ctx, w.cursorName, maxCursor); err != nil {
 					w.logger.Error("failed to save cursor", zap.Error(err), zap.String("cusrsor name", w.cursorName))
-                    continue
-                }
-                cursor = maxCursor
-            }
+					continue
+				}
+				cursor = maxCursor
+			}
 
 		case <-ctx.Done():
 			log.Println("cursor worker stopped")
