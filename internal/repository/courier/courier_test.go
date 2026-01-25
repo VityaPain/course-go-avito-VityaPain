@@ -1,3 +1,6 @@
+//go:build integration
+// +build integration
+
 package courier_test
 
 import (
@@ -293,9 +296,9 @@ func (s *CourierRepositorySuite) TestGetFree() {
 
 	for i := 0; i < 3; i++ {
 		_, err := s.DB.Exec(s.ctx, `
-			INSERT INTO delivery (courier_id, deadline, assigned_at)
-			VALUES ($1, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 hour')
-		`, idManyOrders)
+			INSERT INTO delivery (courier_id, order_id, deadline, assigned_at)
+			VALUES ($1, $2, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 hour')
+		`, idManyOrders, fmt.Sprintf("order-%d", idManyOrders))
 
 		s.Require().NoError(err)
 	}
