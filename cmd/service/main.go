@@ -79,7 +79,8 @@ func main() {
 
 	dbPool, err := db.NewDBPool(cfg)
 	if err != nil {
-		log.Fatal(err)
+		log.Printf("failed to init db pool: %v", err)
+		return
 	}
 
 	logging.InitLogger()
@@ -118,7 +119,8 @@ func main() {
 
 	infoLog.Printf("Server started on %s\n", srv.Addr)
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
-		log.Fatalf("Server start error: %v\n", err)
+		log.Printf("Server start error: %v\n", err)
+		return
 	}
 }
 
@@ -186,7 +188,7 @@ func gracefulShutdown(srv *http.Server, dbPool *pgxpool.Pool) {
 	defer cancel()
 
 	if err := srv.Shutdown(ctx); err != nil {
-		log.Fatalf("Server shutdown failed: %v\n", err)
+		log.Printf("Server shutdown failed: %v", err)
 	}
 
 	log.Println("Closing database connection pool...")

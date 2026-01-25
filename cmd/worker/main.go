@@ -56,7 +56,8 @@ func main() {
 
 	dbPool, err := db.NewDBPool(cfg)
 	if err != nil {
-		log.Fatal(err)
+		log.Printf("failed to init db pool: %v", err)
+		return
 	}
 	transactionManager := transaction.NewManager(dbPool)
 
