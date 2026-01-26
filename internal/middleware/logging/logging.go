@@ -8,7 +8,7 @@ import (
 )
 
 type ZapLogger struct {
-	*zap.Logger
+	Logger *zap.Logger
 }
 
 func (l *ZapLogger) Info(msg string, fields ...zap.Field) {

@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 	"flag"
-	"fmt"
 	"log"
 	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"strconv"
@@ -21,7 +21,6 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
-	_ "net/http/pprof"
 	"service-courier/internal/gateway/orders"
 	"service-courier/internal/handlers"
 	courierHandlers "service-courier/internal/handlers/courier"
@@ -72,14 +71,16 @@ func main() {
 		}
 	}()
 
-	fmt.Print("222312312321")
-
 	client := orderspb.NewOrdersServiceClient(conn)
 	orderGateway := orders.NewGateway(client)
 
 	zapLogger, _ := zap.NewProduction()
-	defer zapLogger.Sync()
-	logger := &logging.ZapLogger{zapLogger}
+	defer func() {
+		if err := zapLogger.Sync(); err != nil {
+			log.Printf("failed to sync zap logger: %v", err)
+		}
+	}()
+	logger := &logging.ZapLogger{Logger: zapLogger}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -104,7 +105,7 @@ func main() {
 	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
 	cursorRepository := cursorRepository.NewCursorRepository(dbPool)
-	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5)*time.Hour, "service-order", logger )
+	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5)*time.Hour, "service-order", logger)
 
 	go func() {
 		if err := coursorUseCase.Run(ctx); err != nil {
@@ -188,7 +189,7 @@ func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHa
 	return r
 }
 
-func gracefulShutdown(srv *http.Server, dbPool *pgxpool.Pool, serverErr <- chan error) {
+func gracefulShutdown(srv *http.Server, dbPool *pgxpool.Pool, serverErr <-chan error) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -219,11 +220,11 @@ func gracefulShutdown(srv *http.Server, dbPool *pgxpool.Pool, serverErr <- chan 
 func startPprofServer(errChan chan error) *http.Server {
 	server := &http.Server{
 		Addr:    ":6060",
-        Handler: http.DefaultServeMux,
+		Handler: http.DefaultServeMux,
 	}
 
 	go func() {
-		log.Println("pprof server started on 127.0.0.1:6060")
+		log.Println("pprof server started on :6060")
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			errChan <- err
 		}

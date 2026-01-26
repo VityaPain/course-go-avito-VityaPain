@@ -31,7 +31,7 @@ func NewCursorUseCase(c CursorRepository, o orderGateway.OrdersProvider, d deliv
 		delivery:         d,
 		interval:         i,
 		cursorName:       cn,
-		logger: 	      l,
+		logger:           l,
 	}
 }
 

@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -71,7 +70,6 @@ func main() {
 
 	go func() {
 		for {
-			fmt.Print("____________________Consume!!!!")
 			if err := kafkaClient.Consume(ctx, []string{topic}, orderChangeHandler); err != nil {
 				if errors.Is(err, sarama.ErrClosedConsumerGroup) {
 					return
