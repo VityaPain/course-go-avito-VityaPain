@@ -50,6 +50,7 @@ services:
       COURIER_RELEASE_INTERVAL: 1s
     ports:
       - "8090:8090"
+      - "6060:6060"
     depends_on:
       - postgres
     networks:

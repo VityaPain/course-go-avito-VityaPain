@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -31,7 +32,7 @@ func main() {
 	// address := os.Getenv("GRPC_ADRESS");
 	conn, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
 	if err != nil {
-		log.Fatalf("Failed to connect to gRPC server: %v", err)
+		log.Printf("Failed to connect to gRPC server: %v", err)
 	}
 	defer func() {
 		if err := conn.Close(); err != nil {
@@ -70,10 +71,7 @@ func main() {
 
 	go func() {
 		for {
-			err := kafkaClient.Consume(ctx, []string{topic}, orderChangeHandler)
-			if err != nil {
-				log.Printf("consume error: %v", err)
-			}
+			fmt.Print("____________________Consume!!!!")
 			if err := kafkaClient.Consume(ctx, []string{topic}, orderChangeHandler); err != nil {
 				if errors.Is(err, sarama.ErrClosedConsumerGroup) {
 					return

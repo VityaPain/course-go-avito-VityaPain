@@ -10,6 +10,7 @@ import (
 
 	orderGateway "service-courier/internal/gateway/orders"
 	delivery "service-courier/internal/handlers/delivery"
+	"service-courier/internal/middleware/logging"
 	deliveryModel "service-courier/internal/model/delivery"
 )
 
@@ -20,16 +21,17 @@ type CursorWorker struct {
 	interval         time.Duration
 	cursorName       string
 
-	logger *zap.Logger
+	logger logging.LoggerInterface
 }
 
-func NewCursorUseCase(c CursorRepository, o orderGateway.OrdersProvider, d delivery.DeliveryUseCase, i time.Duration, cn string) *CursorWorker {
+func NewCursorUseCase(c CursorRepository, o orderGateway.OrdersProvider, d delivery.DeliveryUseCase, i time.Duration, cn string, l logging.LoggerInterface) *CursorWorker {
 	return &CursorWorker{
 		cursorRepository: c,
 		orderGateway:     o,
 		delivery:         d,
 		interval:         i,
 		cursorName:       cn,
+		logger: 	      l,
 	}
 }
 

@@ -4,50 +4,49 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"go.uber.org/zap"
 )
 
-type statusRecorder struct {
-	http.ResponseWriter
-	status int
+type ZapLogger struct {
+	*zap.Logger
 }
 
-func (r *statusRecorder) WriteHeader(code int) {
-	r.status = code
-	r.ResponseWriter.WriteHeader(code)
+func (l *ZapLogger) Info(msg string, fields ...zap.Field) {
+	l.Logger.Info(msg, fields...)
 }
 
-var Logger *zap.Logger
-
-func InitLogger() {
-	Logger = zap.Must(zap.NewProduction())
+func (l *ZapLogger) Error(msg string, fields ...zap.Field) {
+	l.Logger.Error(msg, fields...)
 }
 
-func LoggingMiddleware(log *zap.Logger) func(http.Handler) http.Handler {
+func LoggingMiddleware(logger LoggerInterface) func(next http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			start := time.Now()
-			rec := &statusRecorder{
-				ResponseWriter: w,
-				status:         http.StatusOK,
-			}
+			lrw := &loggingResponseWriter{ResponseWriter: w, statusCode: http.StatusOK}
 
-			next.ServeHTTP(rec, r)
+			next.ServeHTTP(lrw, r)
 
 			duration := time.Since(start)
-
-			route := chi.RouteContext(r.Context()).RoutePattern()
-			if route == "" {
-				route = r.URL.Path
-			}
-
-			log.Info("http request",
+			logger.Info(
+				"http_request",
+				zap.String("timestamp", time.Now().Format(time.RFC3339)),
 				zap.String("method", r.Method),
-				zap.String("path", route),
-				zap.Int("status", rec.status),
+				zap.String("path", r.URL.Path),
+				zap.Int("status", lrw.statusCode),
 				zap.Duration("duration", duration),
 			)
 		})
 	}
+}
+
+type loggingResponseWriter struct {
+	http.ResponseWriter
+	statusCode int
+}
+
+func (lrw *loggingResponseWriter) WriteHeader(code int) {
+	lrw.statusCode = code
+	lrw.ResponseWriter.WriteHeader(code)
+	lrw.statusCode = code
 }

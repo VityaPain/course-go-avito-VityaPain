@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net/http"
 	"os"
@@ -16,9 +17,11 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
+	"go.uber.org/zap"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
 
+	_ "net/http/pprof"
 	"service-courier/internal/gateway/orders"
 	"service-courier/internal/handlers"
 	courierHandlers "service-courier/internal/handlers/courier"
@@ -69,8 +72,14 @@ func main() {
 		}
 	}()
 
+	fmt.Print("222312312321")
+
 	client := orderspb.NewOrdersServiceClient(conn)
 	orderGateway := orders.NewGateway(client)
+
+	zapLogger, _ := zap.NewProduction()
+	defer zapLogger.Sync()
+	logger := &logging.ZapLogger{zapLogger}
 
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -82,13 +91,6 @@ func main() {
 		log.Printf("failed to init db pool: %v", err)
 		return
 	}
-
-	logging.InitLogger()
-	defer func() {
-		if err := logging.Logger.Sync(); err != nil {
-			log.Printf("Failed to sync logger: %v", err)
-		}
-	}()
 
 	transactionManager := transaction.NewManager(dbPool)
 	courierRepository := courierRepository.NewCourierRepository(transactionManager)
@@ -102,7 +104,7 @@ func main() {
 	delivery := deliveryHandlers.NewDeliveryController(deliveryUseCase)
 
 	cursorRepository := cursorRepository.NewCursorRepository(dbPool)
-	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5)*time.Hour, "service-order")
+	coursorUseCase := cursor.NewCursorUseCase(cursorRepository, orderGateway, deliveryUseCase, time.Duration(5)*time.Hour, "service-order", logger )
 
 	go func() {
 		if err := coursorUseCase.Run(ctx); err != nil {
@@ -112,16 +114,25 @@ func main() {
 
 	srv := &http.Server{
 		Addr:    ":" + resolvePort(cfg),
-		Handler: initRouter(courier, delivery),
+		Handler: initRouter(courier, delivery, logger),
 	}
 
-	go gracefulShutdown(srv, dbPool)
-
 	infoLog.Printf("Server started on %s\n", srv.Addr)
+	serverErr := make(chan error, 1)
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			serverErr <- err
+		}
+	}()
+
+	startPprofServer(serverErr)
+
 	if err := srv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Printf("Server start error: %v\n", err)
 		return
 	}
+
+	gracefulShutdown(srv, dbPool, serverErr)
 }
 
 func resolvePort(cfg *config.Config) string {
@@ -134,7 +145,7 @@ func resolvePort(cfg *config.Config) string {
 	return cfg.Port
 }
 
-func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController) *chi.Mux {
+func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHandlers.DeliveryController, logger *logging.ZapLogger) *chi.Mux {
 	capacity, err := strconv.Atoi(os.Getenv("RATE_LIMIT_CAPACITY"))
 	if err != nil {
 		capacity = 10
@@ -152,7 +163,7 @@ func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHa
 	r := chi.NewRouter()
 
 	r.Use(metrics.Metrics(httpMetrics.NewHTTPMetrics(prometheus.DefaultRegisterer)))
-	r.Use(logging.LoggingMiddleware(logging.Logger))
+	r.Use(logging.LoggingMiddleware(logger))
 	r.Use(ratelimiter.RateLimitMiddleware(limiter, rateLimitCounter))
 
 	r.Get("/ping", handlers.Ping)
@@ -177,22 +188,46 @@ func initRouter(courier *courierHandlers.CourierController, delivery *deliveryHa
 	return r
 }
 
-func gracefulShutdown(srv *http.Server, dbPool *pgxpool.Pool) {
+func gracefulShutdown(srv *http.Server, dbPool *pgxpool.Pool, serverErr <- chan error) {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
-	<-ctx.Done()
-	log.Println("Server is shutting down...")
+	var reason string
+	select {
+	case <-ctx.Done():
+		reason = "signal"
+	case err := <-serverErr:
+		reason = "server error: " + err.Error()
+	}
+	log.Printf("Shutdown initiated (%s)", reason)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	log.Println("Shutting down HTTP server...")
+	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer shutdownCancel()
 
-	if err := srv.Shutdown(ctx); err != nil {
-		log.Printf("Server shutdown failed: %v", err)
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("HTTP server shutdown error: %v", err)
+	} else {
+		log.Println("HTTP server stopped")
 	}
 
-	log.Println("Closing database connection pool...")
+	log.Println("Closing DB pool...")
 	dbPool.Close()
+	log.Println("DB pool closed")
+}
 
-	log.Println("Shutting down service")
+func startPprofServer(errChan chan error) *http.Server {
+	server := &http.Server{
+		Addr:    ":6060",
+        Handler: http.DefaultServeMux,
+	}
+
+	go func() {
+		log.Println("pprof server started on 127.0.0.1:6060")
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errChan <- err
+		}
+	}()
+
+	return server
 }
