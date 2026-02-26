@@ -1,14 +1,14 @@
 package deliverytimefactory_test
 
 import (
-	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-)
 
+	deliverytimefactory "service-courier/internal/usecase/delivery/delivery_time_factory"
+)
 
 func TestDeliveryTimeFactory_OnFoot(t *testing.T) {
 	factory := deliverytimefactory.NewDeliveryTimeFactory()

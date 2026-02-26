@@ -1,0 +1,26 @@
+version: "2"
+run:
+  timeout: 3m
+linters:
+  enable:
+    - govet
+    - staticcheck
+    - errcheck
+    - unused
+    - gocritic
+formatters:
+  enable:
+    - gci
+  settings:
+    gci:
+      custom-order: true
+      sections:
+        - standard
+        - default
+        - prefix(service-courier)
+  exclusion:
+    generated: lax
+    paths:
+      - migrations
+issues:
+  exclude-use-default: false

@@ -3,6 +3,7 @@ package delivery
 
 import (
 	"context"
+
 	model "service-courier/internal/model/courier"
 	"service-courier/internal/model/delivery"
 	manager "service-courier/internal/model/transaction"
@@ -15,7 +16,7 @@ type deliveryRepository interface {
 }
 
 type сourierRepository interface {
-    GetFree(ctx context.Context) (*model.CourierDB, error)
+	GetFree(ctx context.Context) (*model.CourierDB, error)
 	UpdateStatus(ctx context.Context, courierIDs []int, status string) error
 }
 

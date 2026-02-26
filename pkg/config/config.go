@@ -9,16 +9,16 @@ import (
 )
 
 type Config struct {
-	Port         string
-	DBHost       string
-	DBPort       string
-	DBUser       string
-	DBPassword   string
-	DBName       string
-	MaxDBConns   int32
-	MinDBConns   int32
-	MaxConnLife  int
-	MaxIdleTime  int
+	Port        string
+	DBHost      string
+	DBPort      string
+	DBUser      string
+	DBPassword  string
+	DBName      string
+	MaxDBConns  int32
+	MinDBConns  int32
+	MaxConnLife int
+	MaxIdleTime int
 }
 
 func LoadConfig() *Config {

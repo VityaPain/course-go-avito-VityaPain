@@ -2,10 +2,11 @@ package courier
 
 import (
 	"context"
-	"service-courier/internal/repository/utils/transaction"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
+
+	"service-courier/internal/repository/utils/transaction"
 )
 
 type manager interface {

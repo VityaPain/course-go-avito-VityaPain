@@ -6,16 +6,17 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
-	courier "service-courier/internal/handlers/courier"
-	mock_uc "service-courier/internal/handlers/courier/mocks"
-	model "service-courier/internal/model/courier"
-	uc "service-courier/internal/usecase/courier"
 	"strings"
 	"testing"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/golang/mock/gomock"
 	"github.com/stretchr/testify/assert"
+
+	courier "service-courier/internal/handlers/courier"
+	mock_uc "service-courier/internal/handlers/courier/mocks"
+	model "service-courier/internal/model/courier"
+	uc "service-courier/internal/usecase/courier"
 )
 
 func TestGetCourierHandler(t *testing.T) {
@@ -24,11 +25,11 @@ func TestGetCourierHandler(t *testing.T) {
 
 	type mockBehavior func(u *mock_uc.MockCourierUseCase, id int)
 	tests := []struct {
-		name           string
-		inputID        int
-		mockBehavior   mockBehavior
-		expectedCode   int
-		expectedBody   string
+		name            string
+		inputID         int
+		mockBehavior    mockBehavior
+		expectedCode    int
+		expectedBody    string
 		expectedCourier *model.Courier
 	}{
 		{
@@ -44,7 +45,7 @@ func TestGetCourierHandler(t *testing.T) {
 				}
 				u.EXPECT().GetCourier(gomock.Any(), id).Return(courier, nil)
 			},
-			expectedCode:    http.StatusOK,
+			expectedCode: http.StatusOK,
 			expectedCourier: &model.Courier{
 				ID:            1,
 				Name:          "Витя Заблоцкий",
@@ -107,10 +108,10 @@ func TestGetManyHandler(t *testing.T) {
 	type mockBehavior func(u *mock_uc.MockCourierUseCase)
 
 	tests := []struct {
-		name          string
-		mockBehavior  mockBehavior
-		expectedCode  int
-		expectedBody  string
+		name             string
+		mockBehavior     mockBehavior
+		expectedCode     int
+		expectedBody     string
 		expectedCouriers []model.Courier
 	}{
 		{
@@ -170,11 +171,11 @@ func TestCreateCourierHandler(t *testing.T) {
 	defer ctrl.Finish()
 
 	type testCase struct {
-		name          string
-		requestBody   string
-		mockBehavior  func(u *mock_uc.MockCourierUseCase)
-		expectedCode  int
-		expectedBody  string
+		name         string
+		requestBody  string
+		mockBehavior func(u *mock_uc.MockCourierUseCase)
+		expectedCode int
+		expectedBody string
 	}
 
 	tests := []testCase{

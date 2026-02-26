@@ -1,12 +1,12 @@
+//go:build integration
+// +build integration
+
 package courier_test
 
 import (
 	"context"
 	"fmt"
 	"math/rand"
-	model "service-courier/internal/model/courier"
-	"service-courier/internal/repository/courier"
-	"service-courier/internal/repository/utils/transaction"
 	"testing"
 	"time"
 
@@ -14,16 +14,20 @@ import (
 	"github.com/stretchr/testify/suite"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	model "service-courier/internal/model/courier"
+	"service-courier/internal/repository/courier"
+	"service-courier/internal/repository/utils/transaction"
 )
 
 const charset = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+
 func randomString(length int) string {
-    rand.Seed(time.Now().UnixNano())
-    b := make([]byte, length)
-    for i := range b {
-        b[i] = charset[rand.Intn(len(charset))]
-    }
-    return string(b)
+	b := make([]byte, length)
+	for i := range b {
+		b[i] = charset[rand.Intn(len(charset))]
+	}
+	return string(b)
 }
 
 type testTransactionManager struct {
@@ -35,7 +39,6 @@ func (m *testTransactionManager) GetConn(
 ) (transaction.Connection, error) {
 	return m.pool, nil
 }
-
 
 type CourierRepositorySuite struct {
 	suite.Suite
@@ -91,7 +94,9 @@ func (s *CourierRepositorySuite) SetupSuite() {
 func (s *CourierRepositorySuite) TearDownSuite() {
 	s.dropTables()
 	s.DB.Close()
-	s.container.Terminate(s.ctx)
+	if err := s.container.Terminate(s.ctx); err != nil {
+		s.T().Logf("failed to terminate container: %v", err)
+	}
 }
 
 func (s *CourierRepositorySuite) createTables() {
@@ -246,7 +251,8 @@ func (s *CourierRepositorySuite) TestUpdate_DuplicatePhone() {
 		Status:        model.AvailableStatus,
 		TransportType: "car",
 	}
-	s.Repo.Create(s.ctx, c1)
+	_, err := s.Repo.Create(s.ctx, c1)
+	s.Require().NoError(err)
 
 	c2 := &model.CourierDB{
 		Name:          "C2",
@@ -259,7 +265,7 @@ func (s *CourierRepositorySuite) TestUpdate_DuplicatePhone() {
 	c2.ID = id2
 	c2.Phone = "+79052957838"
 
-	err := s.Repo.Update(s.ctx, c2)
+	err = s.Repo.Update(s.ctx, c2)
 	s.Require().Error(err)
 	s.ErrorIs(err, courier.ErrPhoneExists)
 }
@@ -289,10 +295,12 @@ func (s *CourierRepositorySuite) TestGetFree() {
 	idManyOrders, _ := s.Repo.Create(s.ctx, manyOrders)
 
 	for i := 0; i < 3; i++ {
-		s.DB.Exec(s.ctx, `
-			INSERT INTO delivery (courier_id, deadline, assigned_at)
-			VALUES ($1, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 hour')
-		`, idManyOrders)
+		_, err := s.DB.Exec(s.ctx, `
+			INSERT INTO delivery (courier_id, order_id, deadline, assigned_at)
+			VALUES ($1, $2, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 hour')
+		`, idManyOrders, fmt.Sprintf("order-%d", idManyOrders))
+
+		s.Require().NoError(err)
 	}
 
 	c, err := s.Repo.GetFree(s.ctx)
@@ -316,10 +324,12 @@ func (s *CourierRepositorySuite) TestGetFree_OrderById() {
 
 	// одинаковое кол-во: у обоих по одной просроченной доставке
 	for _, id := range []int{id1, id2} {
-		s.DB.Exec(s.ctx, `
-			INSERT INTO delivery (courier_id, deadline, assigned_at)
-			VALUES ($1, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 hour')
-		`, id)
+		_, err := s.DB.Exec(s.ctx, `
+			INSERT INTO delivery (courier_id, order_id, deadline, assigned_at)
+			VALUES ($1, $2, NOW() - INTERVAL '1 hour', NOW() - INTERVAL '2 hour')
+		`, id, fmt.Sprintf("order-%d", id))
+
+		s.Require().NoError(err)
 	}
 
 	c, err := s.Repo.GetFree(s.ctx)
@@ -350,10 +360,11 @@ func (s *CourierRepositorySuite) TestGetFree_NotLateDeliveriesIgnored() {
 	c1 := &model.CourierDB{Name: "Витя Заблоцкий", Phone: "+79052957838", Status: model.AvailableStatus, TransportType: "car"}
 	id1, _ := s.Repo.Create(s.ctx, c1)
 
-	s.DB.Exec(s.ctx, `
-		INSERT INTO delivery (courier_id, deadline, assigned_at)
-		VALUES ($1, NOW() + INTERVAL '1 hour', NOW())
-	`, id1)
+	_, err := s.DB.Exec(s.ctx, `
+		INSERT INTO delivery (courier_id, order_id, deadline, assigned_at)
+		VALUES ($1, $2, NOW() + INTERVAL '1 hour', NOW())
+	`, id1, fmt.Sprintf("order-%d", id1))
+	s.Require().NoError(err)
 
 	c, err := s.Repo.GetFree(s.ctx)
 	s.NoError(err)

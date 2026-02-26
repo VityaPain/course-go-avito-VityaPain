@@ -3,6 +3,7 @@ package delivery
 import (
 	"encoding/json"
 	"net/http"
+
 	model "service-courier/internal/model/delivery"
 	ucDelivery "service-courier/internal/usecase/delivery"
 )
@@ -42,15 +43,18 @@ func (c *DeliveryController) AssignCourier(w http.ResponseWriter, r *http.Reques
 	}
 
 	response := map[string]interface{}{
-		"courier_id": res.CourierId,
-		"order_id": res.OrderId,
-		"transport_type": res.TransportType,
+		"courier_id":        res.CourierId,
+		"order_id":          res.OrderId,
+		"transport_type":    res.TransportType,
 		"delivery_deadline": res.DeliveryDeadline,
-	} 
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(response)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		http.Error(w, `{"error": "Failed to encode response"}`, http.StatusInternalServerError)
+		return
+	}
 }
 
 func (c *DeliveryController) UnassignCourier(w http.ResponseWriter, r *http.Request) {
@@ -79,11 +83,14 @@ func (c *DeliveryController) UnassignCourier(w http.ResponseWriter, r *http.Requ
 
 	response := map[string]interface{}{
 		"courier_id": res.CourierId,
-		"order_id": res.OrderId,
-		"status": "unassigned",
-	} 
+		"order_id":   res.OrderId,
+		"status":     "unassigned",
+	}
 
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusCreated)
-	json.NewEncoder(w).Encode(response)
+	if err := json.NewEncoder(w).Encode(response); err != nil {
+		http.Error(w, `{"error": "Failed to encode response"}`, http.StatusInternalServerError)
+		return
+	}
 }

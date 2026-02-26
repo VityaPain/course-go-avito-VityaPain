@@ -1,11 +1,11 @@
+//go:build integration
+// +build integration
+
 package delivery_test
 
 import (
 	"context"
 	"fmt"
-	"service-courier/internal/model/delivery"
-	repository "service-courier/internal/repository/delivery"
-	"service-courier/internal/repository/utils/transaction"
 	"testing"
 	"time"
 
@@ -13,6 +13,10 @@ import (
 	"github.com/stretchr/testify/suite"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
+
+	"service-courier/internal/model/delivery"
+	repository "service-courier/internal/repository/delivery"
+	"service-courier/internal/repository/utils/transaction"
 )
 
 type testTransactionManager struct {
@@ -26,7 +30,7 @@ func (m *testTransactionManager) GetConn(
 }
 
 type DeliveryRepositorySuit struct {
-		suite.Suite
+	suite.Suite
 	DB   *pgxpool.Pool
 	Repo *repository.DeliveryRepository
 	ctx  context.Context
@@ -84,7 +88,9 @@ func (s *DeliveryRepositorySuit) SetupSuite() {
 func (s *DeliveryRepositorySuit) TearDownSuite() {
 	s.dropTables()
 	s.DB.Close()
-	s.container.Terminate(s.ctx)
+	if err := s.container.Terminate(s.ctx); err != nil {
+		s.T().Logf("failed to terminate container: %v", err)
+	}
 }
 
 func (s *DeliveryRepositorySuit) SetupTest() {
@@ -125,9 +131,9 @@ func (s *DeliveryRepositorySuit) dropTables() {
 
 func (s *DeliveryRepositorySuit) TestAssignDelivery() {
 	delivery := &delivery.DeliveryDB{
-		CourierId: 1,
-		OrderId:   "order-1",
-		AssignedAt: time.Now(),
+		CourierId:        1,
+		OrderId:          "order-1",
+		AssignedAt:       time.Now(),
 		DeliveryDeadline: time.Now().Add(1 * time.Hour),
 	}
 
@@ -139,9 +145,9 @@ func (s *DeliveryRepositorySuit) TestAssignDelivery() {
 
 func (s *DeliveryRepositorySuit) TestAssignDuplicateOrder() {
 	d := &delivery.DeliveryDB{
-		CourierId: 1,
-		OrderId:   "dup-order",
-		AssignedAt: time.Now(),
+		CourierId:        1,
+		OrderId:          "dup-order",
+		AssignedAt:       time.Now(),
 		DeliveryDeadline: time.Now().Add(1 * time.Hour),
 	}
 

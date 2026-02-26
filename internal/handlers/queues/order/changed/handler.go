@@ -3,9 +3,10 @@ package changed
 import (
 	"encoding/json"
 	"log"
-	model "service-courier/internal/model/order"
 
 	"github.com/IBM/sarama"
+
+	model "service-courier/internal/model/order"
 )
 
 type Handler struct {

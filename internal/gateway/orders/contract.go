@@ -4,10 +4,10 @@ import (
 	"context"
 	"time"
 
+	"google.golang.org/grpc"
+
 	model "service-courier/internal/model/order"
 	orderspb "service-courier/proto/orders"
-
-	"google.golang.org/grpc"
 )
 
 type OrderGateway interface {

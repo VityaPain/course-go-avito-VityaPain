@@ -1,7 +1,7 @@
 package delivery
 
 const (
-    TransportOnFoot  = "on_foot"
-    TransportScooter = "scooter"
-    TransportCar     = "car"
+	TransportOnFoot  = "on_foot"
+	TransportScooter = "scooter"
+	TransportCar     = "car"
 )
